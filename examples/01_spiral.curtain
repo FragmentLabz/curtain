@@ -1,0 +1,19 @@
+// 01_spiral.curtain
+// The "hello world" of bullet hell: a rotating spiral.
+//
+// Read it out loud and it says what it does. That is the whole point of a DSL.
+
+pattern Spiral {
+    var a = 0deg
+
+    repeat 200 {
+        fire bullet {
+            speed: 120,
+            angle: a,
+            color: #ff4488
+        }
+
+        a += 13deg
+        wait 0.05s
+    }
+}

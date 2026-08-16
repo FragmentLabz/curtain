@@ -1,0 +1,15 @@
+// _broken.curtain
+// Deliberately wrong, to exercise the diagnostics. Not a real pattern.
+
+pattern Broken {
+    var a = 13parsecs
+
+    repeat 5 {
+        fire bullet {
+            speed: 120,
+            color: #gg44
+        }
+
+        wait 0.05s & 2
+    }
+}

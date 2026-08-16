@@ -1,0 +1,75 @@
+// 03_boss.curtain
+// A three-phase boss fight.
+//
+// This is the example that justifies the whole architecture. Every `fire`
+// starts an independent script. Every bullet declared with an `on spawn`
+// block runs its OWN script, concurrently, suspended and resumed across
+// frames. At peak this file has several thousand live fibers.
+//
+// A tree-walking interpreter cannot do this. A bytecode VM does it for
+// a few hundred bytes each.
+
+bullet Homing {
+    speed: 150
+    color: #ffcc00
+
+    on spawn {
+        wait 1s
+        turn toward player over 0.5s
+        speed = 320
+    }
+}
+
+bullet Splitter {
+    speed: 90
+    color: #aa66ff
+
+    on spawn {
+        wait 1.2s
+
+        spread 5 over 360deg from 0deg {
+            fire bullet { speed: 160, angle: it, color: #ddaaff }
+        }
+
+        despawn
+    }
+}
+
+pattern Phase1 {
+    repeat 12 {
+        spread 3 over 25deg from angle_to(player) {
+            fire Homing { angle: it }
+        }
+        wait 0.6s
+    }
+}
+
+pattern Phase2 {
+    var a = 0deg
+
+    repeat 60 {
+        fire Splitter { angle: a }
+        fire Splitter { angle: a + 180deg }
+
+        a += 27deg
+        wait 0.15s
+    }
+}
+
+pattern Phase3 {
+    // Two patterns running at once, on separate fibers.
+    parallel {
+        Phase1()
+        Phase2()
+    }
+}
+
+pattern BossFight {
+    Phase1()
+    wait 2s
+
+    Phase2()
+    wait 2s
+
+    Phase3()
+}

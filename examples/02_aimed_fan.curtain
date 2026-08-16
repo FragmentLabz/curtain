@@ -1,0 +1,20 @@
+// 02_aimed_fan.curtain
+// A seven-shot fan, aimed at the player, fired every 0.8 seconds.
+//
+// `spread` is a domain primitive. In C# this is a loop, some trigonometry,
+// and an off-by-one bug waiting to happen. Here it is one line, and the
+// compiler knows `count` must be a positive integer.
+
+pattern AimedFan {
+    repeat 10 {
+        spread 7 over 60deg from angle_to(player) {
+            fire bullet {
+                speed: 200,
+                angle: it,
+                color: #44ddff
+            }
+        }
+
+        wait 0.8s
+    }
+}
