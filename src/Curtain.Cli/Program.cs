@@ -42,7 +42,15 @@ public static class Program
                 PrintTokens(tokens);
                 break;
 
+            case "parse":
+            {
+                var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
+                if (!diagnostics.HasErrors) Console.Write(AstPrinter.Print(unit));
+                break;
+            }
+
             case "check":
+                _ = new Parser(tokens, diagnostics).ParseCompilationUnit();
                 break;   // diagnostics are reported below
 
             default:
@@ -109,7 +117,8 @@ public static class Program
 
             usage:
               curtain tokens <file>    lex a file and dump the token stream
-              curtain check  <file>    lex a file and report any problems
+              curtain parse  <file>    parse a file and print the syntax tree
+              curtain check  <file>    lex, parse, and report any problems
 
             options:
               --no-color               disable ANSI colour output

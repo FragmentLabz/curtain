@@ -66,17 +66,19 @@ That is not a marketing claim — it's the same shape as CPython, Lua and the CL
 
 ## Status
 
-Day 1 of 20. Front end under construction.
+Front end complete through parsing. **Nothing executes yet** — there is no
+interpreter and no renderer, so no bullets appear on screen. That starts once
+semantic analysis lands.
 
 | Stage | State |
 |---|---|
 | Source spans & diagnostics renderer | ✅ done |
 | Lexer (incl. unit and colour literals) | ✅ done |
-| Parser → AST | 🔜 next |
-| Semantic analysis & type checking | ⬜ |
+| Parser → AST | ✅ done |
+| Semantic analysis & type checking | 🔜 next |
 | Tree-walking backend (safety net) | ⬜ |
+| MonoGame runtime — *first visuals* | ⬜ |
 | Bytecode compiler + VM with fibers | ⬜ |
-| MonoGame runtime | ⬜ |
 | Hot reload | ⬜ |
 
 ## Try it
@@ -84,7 +86,34 @@ Day 1 of 20. Front end under construction.
 ```bash
 dotnet build
 dotnet run --project src/Curtain.Cli -- tokens examples/01_spiral.curtain
+dotnet run --project src/Curtain.Cli -- parse  examples/01_spiral.curtain
 dotnet run --project src/Curtain.Cli -- check  examples/01_spiral.curtain
+```
+
+`parse` prints the syntax tree, which is the clearest way to see what the
+compiler actually understood:
+
+```
+CompilationUnit (1 declarations)
+└─ Pattern 'Spiral'
+   └─ Block (2 statements)
+      ├─ Var 'a'
+      │  └─ Angle 0deg
+      └─ Repeat
+         ├─ Number 200
+         └─ Block (3 statements)
+            ├─ Fire <anonymous bullet>
+            │  ├─ Property 'speed'
+            │  │  └─ Number 120
+            │  ├─ Property 'angle'
+            │  │  └─ Identifier 'a'
+            │  └─ Property 'color'
+            │     └─ Color #ff4488
+            ├─ Assign +=
+            │  ├─ Identifier 'a'
+            │  └─ Angle 13deg
+            └─ Wait
+               └─ Duration 0.05s
 ```
 
 ## Units are part of the grammar

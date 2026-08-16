@@ -2,9 +2,10 @@
 
 Everything the lexer currently understands. Use this to write your own `.curtain` files.
 
-> **Scope note.** Only the lexer exists so far, so `check` verifies that every piece of
-> text is a *legal token*. It does not yet verify that the code is *structurally sensible* —
-> `pattern { { { fire fire` passes today. Grammar checking arrives with the parser.
+> **Scope note.** The lexer and parser exist, so `check` verifies that your file is
+> both legal *tokens* and legal *grammar*. It does not yet check meaning — an undefined
+> variable or a duration where an angle belongs still passes. That arrives with semantic
+> analysis. Nothing **executes** yet, so no bullets appear on screen.
 
 ---
 
@@ -65,9 +66,38 @@ logical        &&  ||  !
 
 ---
 
+## Grammar
+
+```
+program     ::= declaration*
+declaration ::= patternDecl | bulletDecl
+
+patternDecl ::= 'pattern' NAME block
+bulletDecl  ::= 'bullet' NAME '{' (property | onSpawn)* '}'
+onSpawn     ::= 'on' 'spawn' block
+property    ::= NAME ':' expr ','?
+
+block       ::= '{' statement* '}'
+statement   ::= 'var' NAME '=' expr
+              | 'repeat' expr block
+              | 'wait' expr
+              | 'fire' ('bullet' | NAME) ('{' property* '}')?
+              | 'spread' expr 'over' expr 'from' expr block
+              | 'parallel' block
+              | 'if' expr block ('else' block)?
+              | 'turn' 'toward' expr ('over' expr)?
+              | 'despawn'
+              | lvalue ASSIGN_OP expr
+              | call
+```
+
+Property separators are optional — commas or newlines both work.
+
 ## Error codes
 
-Every one of these is verified by the test suite.
+Every one of these is covered by the test suite.
+
+**Lexer**
 
 | Code | Meaning | Trigger it with |
 |---|---|---|
@@ -78,6 +108,22 @@ Every one of these is verified by the test suite.
 | `E0005` | unterminated block comment | `/* forever` |
 | `E0006` | malformed number | `1.2.3` |
 | `W0001` | unknown escape sequence | `"a\q"` |
+
+**Parser**
+
+| Code | Meaning | Trigger it with |
+|---|---|---|
+| `E1001` | expected a specific token | `spread 7 from 0deg { }` |
+| `E1002` | expected a declaration | `var x = 1` at top level |
+| `E1003` | expected a property | `bullet B { 5 }` |
+| `E1004` | `fire` needs a bullet target | `fire 5` |
+| `E1005` | expected a statement | a stray `,` in a block |
+| `E1006` | cannot assign to this | `1 + 2 = 3` |
+| `E1007` | expression has no effect | `1 + 2` as a statement |
+| `E1008` | expected an expression | `var x =` |
+
+When a keyword is missing, the parser skips the expression it introduced rather than
+reporting twice — a missing `over` gives you one error, not two.
 
 The lexer never stops at the first mistake. It reports, recovers with a best-guess token,
 and carries on — so one run shows you everything.
