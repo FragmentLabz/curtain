@@ -1,0 +1,57 @@
+// playground.curtain
+//
+// Your scratch file. Edit it, break it, run it:
+//
+//   dotnet run --project src/Curtain.Cli -- check  examples/playground.curtain
+//   dotnet run --project src/Curtain.Cli -- tokens examples/playground.curtain
+//
+// Right now only the LEXER exists, so `check` validates that every piece of
+// text is a legal token. It does NOT yet check that the code makes sense —
+// that arrives with the parser. So this file is for exercising literals,
+// units, colours and error messages.
+
+pattern MyPattern {
+    // ── numbers have units, and the lexer normalises them ────────────────
+    var plainNumber = 42
+    var angleInDegrees = 90deg
+    var angleInRadians = 1.5708rad     // becomes ~90 degrees
+    var oneSecond = 1s
+    var quarterSecond = 250ms          // becomes 0.25 seconds
+
+    // ── colours: 3, 6 or 8 hex digits ────────────────────────────────────
+    var short = #f48
+    var full = #ff4488
+    var withAlpha = #ff4488cc
+
+    // ── a pattern body ───────────────────────────────────────────────────
+    var a = 0deg
+
+    repeat 100 {
+        fire bullet {
+            speed: 150,
+            angle: a,
+            color: #44ddff
+        }
+
+        a += 7deg
+        wait 0.1s
+    }
+
+    // ── things the lexer knows about ─────────────────────────────────────
+    spread 5 over 90deg from angle_to(player) {
+        fire bullet { angle: it }
+    }
+
+    if a > 180deg && plainNumber != 0 {
+        despawn
+    }
+}
+
+// ── UNCOMMENT ANY OF THESE TO SEE AN ERROR MESSAGE ───────────────────────
+//
+// var bad1 = 30furlongs      // E0003  unknown unit suffix
+// var bad2 = #gg44           // E0004  malformed colour
+// var bad3 = "never closed   // E0002  unterminated string
+// var bad4 = a & b           // E0001  unexpected character, suggests '&&'
+// var bad5 = 1.2.3           // E0006  malformed number
+// /* an unclosed block comment   E0005
