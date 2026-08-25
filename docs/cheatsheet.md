@@ -1,11 +1,12 @@
 # Curtain cheat-sheet
 
-Everything the lexer currently understands. Use this to write your own `.curtain` files.
+Everything Curtain currently understands. Use this to write your own `.curtain` files.
 
-> **Scope note.** The lexer and parser exist, so `check` verifies that your file is
-> both legal *tokens* and legal *grammar*. It does not yet check meaning — an undefined
-> variable or a duration where an angle belongs still passes. That arrives with semantic
-> analysis. Nothing **executes** yet, so no bullets appear on screen.
+> **Scope note.** `check` now runs the full front end — tokens, grammar *and* meaning.
+> Undefined variables, misspelled properties and a number where an angle belongs are all
+> caught. `compile` prints the bytecode the file turns into. `run` compiles it and
+> executes it on the VM, printing what it fired; `run --html out.html` also writes a
+> page that plays the whole thing back in a browser.
 
 ---
 
@@ -24,9 +25,9 @@ Everything the lexer currently understands. Use this to write your own `.curtain
 | `"text"` | String | escapes `\n \t \r \\ \"` resolved |
 | `myVar`, `angle_to`, `_x` | Identifier | letters, digits, `_`; cannot start with a digit |
 
-Units are the point. `13deg` is **one** token, not `13` followed by `deg`. Radians become
-degrees and milliseconds become seconds before the parser ever runs, so nothing downstream
-has to ask which unit it's holding.
+`13deg` is one token, not `13` followed by `deg`. Radians become degrees and
+milliseconds become seconds during lexing, so nothing after that has to check which unit
+a number is in.
 
 ## Keywords (21)
 
@@ -125,8 +126,60 @@ Every one of these is covered by the test suite.
 When a keyword is missing, the parser skips the expression it introduced rather than
 reporting twice — a missing `over` gives you one error, not two.
 
-The lexer never stops at the first mistake. It reports, recovers with a best-guess token,
-and carries on — so one run shows you everything.
+**Analyser**
+
+| Code | Meaning | Trigger it with |
+|---|---|---|
+| `E2001` | name not found in scope | `fire bullet { speed: nope }` |
+| `E2002` | unknown bullet type | `fire Homng { }` |
+| `E2003` | type mismatch | `fire bullet { angle: 120 }` |
+| `E2004` | unknown property | `fire bullet { sped: 100 }` |
+| `E2005` | declared more than once | two `var a` in one block |
+| `E2006` | count is not a plain number | `repeat 3deg { }` |
+| `E2007` | `it` outside a `spread` | `fire bullet { angle: it }` |
+| `E2008` | unknown pattern | `Phase9()` |
+| `E2009` | operator does not apply | `90deg * 90deg` |
+| `E2010` | condition is not true/false | `if 90deg { }` |
+| `W2011` | property set twice | `{ speed: 1, speed: 2 }` |
+| `E2012` | wrong number of arguments | `random(1)` |
+
+Neither the lexer nor the analyser stops at the first mistake. Both report the problem,
+recover, and carry on, so one run shows you everything.
+
+## Types
+
+Six of them: `Number`, `Angle`, `Duration`, `Color`, `Bool`, `String`.
+
+The rule that matters: **`Angle` and `Duration` are not `Number`.**
+
+| Expression | Result |
+|---|---|
+| `Angle + Angle` | `Angle` |
+| `Angle - Angle` | `Angle` |
+| `Angle * Number` | `Angle` |
+| `Angle / Number` | `Angle` |
+| `Angle / Angle` | `Number` — the units cancel |
+| `Angle + Number` | **error** |
+| `Angle + Duration` | **error** |
+| `Angle * Angle` | **error** |
+
+Durations behave identically. Comparisons need both sides to be the same type, so
+`if a > 5` is an error when `a` is an angle — write `if a > 5deg`.
+
+Property types: `speed` `radius` `damage` are `Number`, `angle` is `Angle`,
+`lifetime` is `Duration`, `color` is `Color`.
+
+## Built-in functions
+
+| Call | Returns |
+|---|---|
+| `angle_to(player)` | `Angle` from the firing point to the player |
+| `distance_to(player)` | `Number` of pixels |
+| `random(low, high)` | `Number` between the two |
+| `sin(angle)`, `cos(angle)` | `Number` |
+
+Inside an `on spawn` block these are measured from the bullet. Everywhere else they are
+measured from the boss.
 
 ---
 
@@ -137,11 +190,21 @@ Put a `.curtain` file anywhere and pass its path:
 ```bash
 dotnet run --project src/Curtain.Cli -- check  path/to/yours.curtain
 dotnet run --project src/Curtain.Cli -- tokens path/to/yours.curtain
+dotnet run --project src/Curtain.Cli -- run    path/to/yours.curtain --seconds 5
+dotnet run --project src/Curtain.Cli -- run    path/to/yours.curtain --html yours.html
+dotnet run --project src/Curtain.Cli -- compile path/to/yours.curtain
 ```
+
+`compile` prints the bytecode your pattern turned into, which is handy for checking the
+compiler understood what you meant.
+
+`run` takes `--pattern <name>` to pick which pattern to execute, `--seconds <n>` for how
+long to run it, `--html <file>` to write a self-contained page that animates the result,
+and `--backend tree` to run on the tree-walker instead of the bytecode VM. With no
+`--pattern` it runs the last one in the file.
 
 `examples/playground.curtain` is a scratch file set up for exactly this, with a block of
 commented-out mistakes at the bottom you can uncomment one at a time.
 
-The fastest way to get a feel for the language is to **write something wrong on purpose**
-and read what comes back. If a message reads badly to you, it'll read badly to a judge —
-and error quality is a scoring line worth banking early.
+The quickest way to get a feel for the language is to write something wrong on purpose
+and see what the error says.
