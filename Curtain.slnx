@@ -1,9 +1,10 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/src/">
     <Project Path="src/Curtain.Analysis/Curtain.Analysis.csproj" />
     <Project Path="src/Curtain.Backend/Curtain.Backend.csproj" />
     <Project Path="src/Curtain.Cli/Curtain.Cli.csproj" />
     <Project Path="src/Curtain.Core/Curtain.Core.csproj" />
+    <Project Path="src/Curtain.Game/Curtain.Game.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Curtain.Tests/Curtain.Tests.csproj" />
