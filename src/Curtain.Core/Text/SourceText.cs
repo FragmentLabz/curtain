@@ -1,20 +1,23 @@
 namespace Curtain.Core.Text;
 
-/// <summary>
-/// A source file plus a precomputed line index, so we can turn a character
-/// offset into a human line/column pair without rescanning the file.
-///
-/// The lexer works purely in offsets (fast, simple). Only the diagnostic
-/// renderer needs line/column, and only for the handful of spans it prints.
-/// </summary>
+// A source file plus a precomputed list of line start offsets, so a character
+// offset can be turned into a line/column pair without rescanning the file.
 public sealed class SourceText
 {
     private readonly int[] _lineStarts;
 
     public string FileName { get; }
     public string Text { get; }
-    public int Length => Text.Length;
-    public int LineCount => _lineStarts.Length;
+
+    public int Length
+    {
+        get { return Text.Length; }
+    }
+
+    public int LineCount
+    {
+        get { return _lineStarts.Length; }
+    }
 
     public SourceText(string text, string fileName = "<input>")
     {
@@ -23,7 +26,10 @@ public sealed class SourceText
         _lineStarts = ComputeLineStarts(text);
     }
 
-    public char this[int index] => Text[index];
+    public char this[int index]
+    {
+        get { return Text[index]; }
+    }
 
     private static int[] ComputeLineStarts(string text)
     {
@@ -35,10 +41,10 @@ public sealed class SourceText
             starts.Add(i + 1);
         }
 
-        return [.. starts];
+        return starts.ToArray();
     }
 
-    /// <summary>Zero-based line index containing <paramref name="position"/>.</summary>
+    // Zero-based line index containing the position.
     public int GetLineIndex(int position)
     {
         if (position < 0) return 0;
@@ -49,13 +55,19 @@ public sealed class SourceText
         return index >= 0 ? index : ~index - 1;
     }
 
-    /// <summary>One-based line number, as a human would say it.</summary>
-    public int GetLineNumber(int position) => GetLineIndex(position) + 1;
+    // One-based line number.
+    public int GetLineNumber(int position)
+    {
+        return GetLineIndex(position) + 1;
+    }
 
-    /// <summary>One-based column number, as a human would say it.</summary>
-    public int GetColumn(int position) => position - _lineStarts[GetLineIndex(position)] + 1;
+    // One-based column number.
+    public int GetColumn(int position)
+    {
+        return position - _lineStarts[GetLineIndex(position)] + 1;
+    }
 
-    /// <summary>The text of a line, without its trailing newline.</summary>
+    // The text of a line, without its trailing newline.
     public string GetLineText(int lineIndex)
     {
         if (lineIndex < 0 || lineIndex >= _lineStarts.Length) return string.Empty;
@@ -66,12 +78,18 @@ public sealed class SourceText
         // Trim the line break characters.
         while (end > start && (Text[end - 1] == '\n' || Text[end - 1] == '\r')) end--;
 
-        return Text[start..end];
+        return Text.Substring(start, end - start);
     }
 
-    public string GetText(TextSpan span) =>
-        Text[Math.Clamp(span.Start, 0, Length)..Math.Clamp(span.End, 0, Length)];
+    public string GetText(TextSpan span)
+    {
+        var start = Math.Clamp(span.Start, 0, Length);
+        var end = Math.Clamp(span.End, 0, Length);
+        return Text.Substring(start, end - start);
+    }
 
-    public static SourceText FromFile(string path) =>
-        new(File.ReadAllText(path), path);
+    public static SourceText FromFile(string path)
+    {
+        return new SourceText(File.ReadAllText(path), path);
+    }
 }

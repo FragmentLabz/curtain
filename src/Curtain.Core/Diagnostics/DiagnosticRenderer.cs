@@ -3,27 +3,13 @@ using Curtain.Core.Text;
 
 namespace Curtain.Core.Diagnostics;
 
-/// <summary>
-/// Renders diagnostics the way modern compilers do: headline, source excerpt,
-/// a caret pointing at the exact characters, and a help line telling the user
-/// what to do about it.
-///
-///   error[E0003]: unknown unit suffix 'rad'
-///     ┌─ examples/01_spiral.curtain:9:15
-///     │
-///   9 │         a += 13rad
-///     │                ^^^ 'rad' is not a known unit
-///     │
-///     = help: known units are 'deg', 's', 'ms'
-///
-/// User Experience is only 5 points on the rubric, but this is the first thing
-/// a judge sees in a demo video, and it colours their read of everything else.
-/// </summary>
+// Prints a diagnostic as a headline, the source line it came from, a caret
+// under the offending characters, and an optional help line.
 public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
 {
     private const int TabWidth = 4;
 
-    // ANSI escapes. Kept tiny and local rather than pulling in a dependency.
+    // ANSI escapes, kept local rather than pulling in a dependency.
     private const string Reset = "\u001b[0m";
     private const string Bold = "\u001b[1m";
     private const string Red = "\u001b[31m";
@@ -31,12 +17,16 @@ public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
     private const string Blue = "\u001b[94m";
     private const string Cyan = "\u001b[36m";
 
-    private string C(string code) => useColor ? code : string.Empty;
+    private string C(string code)
+    {
+        return useColor ? code : string.Empty;
+    }
 
     public string Render(IEnumerable<Diagnostic> diagnostics)
     {
         var sb = new StringBuilder();
-        var list = diagnostics.ToList();
+        var list = new List<Diagnostic>();
+        foreach (var d in diagnostics) list.Add(d);
 
         for (var i = 0; i < list.Count; i++)
         {
@@ -51,19 +41,24 @@ public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
     {
         var sb = new StringBuilder();
 
-        var severityColor = diagnostic.Severity switch
-        {
-            Severity.Error => Red,
-            Severity.Warning => Yellow,
-            _ => Blue
-        };
+        string severityColor;
+        string severityText;
 
-        var severityText = diagnostic.Severity switch
+        switch (diagnostic.Severity)
         {
-            Severity.Error => "error",
-            Severity.Warning => "warning",
-            _ => "note"
-        };
+            case Severity.Error:
+                severityColor = Red;
+                severityText = "error";
+                break;
+            case Severity.Warning:
+                severityColor = Yellow;
+                severityText = "warning";
+                break;
+            default:
+                severityColor = Blue;
+                severityText = "note";
+                break;
+        }
 
         var lineIndex = source.GetLineIndex(diagnostic.Span.Start);
         var lineNumber = lineIndex + 1;
@@ -71,29 +66,24 @@ public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
         var gutterWidth = lineNumber.ToString().Length;
         var pad = new string(' ', gutterWidth);
 
-        // ── headline ────────────────────────────────────────────────────────
         sb.Append($"{C(Bold)}{C(severityColor)}{severityText}[{diagnostic.Code}]{C(Reset)}");
         sb.AppendLine($"{C(Bold)}: {diagnostic.Message}{C(Reset)}");
 
-        // ── file:line:col ───────────────────────────────────────────────────
         sb.AppendLine($"{pad}{C(Blue)} ┌─{C(Reset)} {source.FileName}:{lineNumber}:{column}");
         sb.AppendLine($"{pad}{C(Blue)} │{C(Reset)}");
 
-        // ── the offending source line ───────────────────────────────────────
         var rawLine = source.GetLineText(lineIndex);
         var (displayLine, caretStart, caretLength) = LayOutCaret(rawLine, lineIndex, diagnostic.Span);
 
         sb.AppendLine($"{C(Blue)}{lineNumber} │{C(Reset)} {displayLine}");
 
-        // ── the caret ───────────────────────────────────────────────────────
         var carets = new string('^', Math.Max(1, caretLength));
         var caretLine = new string(' ', caretStart) + carets;
         var label = diagnostic.Label is null ? string.Empty : " " + diagnostic.Label;
 
         sb.AppendLine($"{pad}{C(Blue)} │{C(Reset)} {C(severityColor)}{caretLine}{label}{C(Reset)}");
 
-        // ── help ────────────────────────────────────────────────────────────
-        if (diagnostic.Help is not null)
+        if (diagnostic.Help != null)
         {
             sb.AppendLine($"{pad}{C(Blue)} │{C(Reset)}");
             sb.AppendLine($"{pad}{C(Blue)} ={C(Reset)} {C(Bold)}{C(Cyan)}help{C(Reset)}: {diagnostic.Help}");
@@ -102,11 +92,8 @@ public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
         return sb.ToString();
     }
 
-    /// <summary>
-    /// Expands tabs to spaces and works out where the caret lands in the
-    /// expanded line. Without this, any file indented with tabs renders with
-    /// the caret pointing at the wrong character.
-    /// </summary>
+    // Expands tabs to spaces and works out where the caret lands in the expanded
+    // line. Without this, tab-indented files put the caret in the wrong place.
     private (string DisplayLine, int CaretStart, int CaretLength) LayOutCaret(
         string rawLine, int lineIndex, TextSpan span)
     {
@@ -121,6 +108,8 @@ public sealed class DiagnosticRenderer(SourceText source, bool useColor = true)
         var caretStart = 0;
         var caretEnd = 0;
 
+        // Runs one past the last character so a span ending at the line end
+        // still gets a caret position.
         for (var i = 0; i <= rawLine.Length; i++)
         {
             if (i == startInLine) caretStart = display.Length;

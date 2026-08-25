@@ -9,20 +9,8 @@ public enum Severity
     Note
 }
 
-/// <summary>
-/// One problem found in the source.
-///
-/// The shape here is deliberately Rust-flavoured, because that style of
-/// diagnostic is the clearest one anybody has shipped:
-///
-///   - <see cref="Code"/>   a stable identifier the docs can explain (E0003)
-///   - <see cref="Message"/> the headline, stated as what went wrong
-///   - <see cref="Label"/>   the short note printed under the caret
-///   - <see cref="Help"/>    how to fix it
-///
-/// Filling in Label and Help is what separates "syntax error" from a message
-/// that actually teaches the user something.
-/// </summary>
+// One problem found in the source. Code is a stable id like E0003, Message is
+// the headline, Label is the note printed under the caret, Help is the fix.
 public sealed record Diagnostic(
     Severity Severity,
     string Code,
@@ -32,12 +20,19 @@ public sealed record Diagnostic(
     string? Help = null)
 {
     public static Diagnostic Error(string code, string message, TextSpan span,
-        string? label = null, string? help = null) =>
-        new(Severity.Error, code, message, span, label, help);
+        string? label = null, string? help = null)
+    {
+        return new Diagnostic(Severity.Error, code, message, span, label, help);
+    }
 
     public static Diagnostic Warning(string code, string message, TextSpan span,
-        string? label = null, string? help = null) =>
-        new(Severity.Warning, code, message, span, label, help);
+        string? label = null, string? help = null)
+    {
+        return new Diagnostic(Severity.Warning, code, message, span, label, help);
+    }
 
-    public override string ToString() => $"{Severity.ToString().ToLowerInvariant()}[{Code}]: {Message}";
+    public override string ToString()
+    {
+        return $"{Severity.ToString().ToLowerInvariant()}[{Code}]: {Message}";
+    }
 }

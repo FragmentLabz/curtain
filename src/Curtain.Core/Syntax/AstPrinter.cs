@@ -2,14 +2,8 @@ using System.Text;
 
 namespace Curtain.Core.Syntax;
 
-/// <summary>
-/// Renders the AST as an indented tree.
-///
-/// This exists for two reasons: it is the fastest way to see whether the parser
-/// built what you meant, and it makes the compiler's internals visible in a
-/// demo. "Here is the tree my parser produced" is a far better ten seconds of
-/// video than a claim that a parser exists.
-/// </summary>
+// Renders the AST as an indented tree. Useful for checking that the parser
+// built what you meant.
 public static class AstPrinter
 {
     public static string Print(Node node)
@@ -30,55 +24,93 @@ public static class AstPrinter
         sb.AppendLine(Describe(node));
 
         var childIndent = isRoot ? string.Empty : indent + (isLast ? "   " : "│  ");
-        var children = Children(node).ToList();
+
+        var children = new List<Node>();
+        foreach (var child in Children(node)) children.Add(child);
 
         for (var i = 0; i < children.Count; i++)
             Write(sb, children[i], childIndent, i == children.Count - 1);
     }
 
-    private static string Describe(Node node) => node switch
+    private static string Describe(Node node)
     {
-        CompilationUnit u => $"CompilationUnit ({u.Declarations.Count} declarations)",
+        switch (node)
+        {
+            case CompilationUnit u:
+                return $"CompilationUnit ({u.Declarations.Count} declarations)";
 
-        PatternDecl p => $"Pattern '{p.Name}'",
-        BulletDecl b => $"Bullet '{b.Name}'" +
-                        (b.Properties.Count > 0 ? $" ({b.Properties.Count} properties)" : "") +
-                        (b.OnSpawn is not null ? " +on spawn" : ""),
-        ErrorDecl => "<error declaration>",
+            case PatternDecl p:
+                return $"Pattern '{p.Name}'";
+            case BulletDecl b:
+                return $"Bullet '{b.Name}'" +
+                       (b.Properties.Count > 0 ? $" ({b.Properties.Count} properties)" : "") +
+                       (b.OnSpawn != null ? " +on spawn" : "");
+            case ErrorDecl:
+                return "<error declaration>";
 
-        Block b => $"Block ({b.Statements.Count} statements)",
-        PropertyInit p => $"Property '{p.Name}'",
+            case Block b:
+                return $"Block ({b.Statements.Count} statements)";
+            case PropertyInit p:
+                return $"Property '{p.Name}'";
 
-        VarDecl v => $"Var '{v.Name}'",
-        AssignStmt a => $"Assign {Symbol(a.Op)}",
-        RepeatStmt => "Repeat",
-        WaitStmt => "Wait",
-        FireStmt f => $"Fire {f.BulletType ?? "<anonymous bullet>"}",
-        SpreadStmt => "Spread",
-        ParallelStmt => "Parallel",
-        IfStmt i => i.Else is null ? "If" : "If/Else",
-        DespawnStmt => "Despawn",
-        TurnStmt t => t.Duration is null ? "Turn" : "Turn (over duration)",
-        CallStmt => "CallStatement",
-        ErrorStmt => "<error statement>",
+            case VarDecl v:
+                return $"Var '{v.Name}'";
+            case AssignStmt a:
+                return $"Assign {Symbol(a.Op)}";
+            case RepeatStmt:
+                return "Repeat";
+            case WaitStmt:
+                return "Wait";
+            case FireStmt f:
+                return $"Fire {f.BulletType ?? "<anonymous bullet>"}";
+            case SpreadStmt:
+                return "Spread";
+            case ParallelStmt:
+                return "Parallel";
+            case IfStmt i:
+                return i.Else is null ? "If" : "If/Else";
+            case DespawnStmt:
+                return "Despawn";
+            case TurnStmt t:
+                return t.Duration is null ? "Turn" : "Turn (over duration)";
+            case CallStmt:
+                return "CallStatement";
+            case ErrorStmt:
+                return "<error statement>";
 
-        NumberLiteral n => $"Number {n.Value:0.####}",
-        AngleLiteral a => $"Angle {a.Degrees:0.####}deg",
-        DurationLiteral d => $"Duration {d.Seconds:0.####}s",
-        ColorLiteral c => $"Color {c.Value}",
-        StringLiteral s => $"String \"{s.Value}\"",
-        BoolLiteral b => $"Bool {(b.Value ? "true" : "false")}",
-        IdentifierExpr i => $"Identifier '{i.Name}'",
-        ItExpr => "It",
-        PlayerExpr => "Player",
-        UnaryExpr u => $"Unary {(u.Op == UnaryOp.Negate ? "-" : "!")}",
-        BinaryExpr b => $"Binary {Symbol(b.Op)}",
-        CallExpr c => $"Call ({c.Arguments.Count} arguments)",
-        MemberExpr m => $"Member '.{m.Name}'",
-        ErrorExpr => "<error expression>",
+            case NumberLiteral n:
+                return $"Number {n.Value:0.####}";
+            case AngleLiteral a:
+                return $"Angle {a.Degrees:0.####}deg";
+            case DurationLiteral d:
+                return $"Duration {d.Seconds:0.####}s";
+            case ColorLiteral c:
+                return $"Color {c.Value}";
+            case StringLiteral s:
+                return $"String \"{s.Value}\"";
+            case BoolLiteral b:
+                return $"Bool {(b.Value ? "true" : "false")}";
+            case IdentifierExpr i:
+                return $"Identifier '{i.Name}'";
+            case ItExpr:
+                return "It";
+            case PlayerExpr:
+                return "Player";
+            case UnaryExpr u:
+                return $"Unary {(u.Op == UnaryOp.Negate ? "-" : "!")}";
+            case BinaryExpr b:
+                return $"Binary {Symbol(b.Op)}";
+            case CallExpr c:
+                return $"Call ({c.Arguments.Count} arguments)";
+            case MemberExpr m:
+                return $"Member '.{m.Name}'";
+            case ErrorExpr:
+                return "<error expression>";
 
-        _ => node.GetType().Name
-    };
+            default:
+                return node.GetType().Name;
+        }
+    }
 
     private static IEnumerable<Node> Children(Node node)
     {
@@ -94,7 +126,7 @@ public static class AstPrinter
 
             case BulletDecl b:
                 foreach (var p in b.Properties) yield return p;
-                if (b.OnSpawn is not null) yield return b.OnSpawn;
+                if (b.OnSpawn != null) yield return b.OnSpawn;
                 break;
 
             case Block b:
@@ -141,12 +173,12 @@ public static class AstPrinter
             case IfStmt i:
                 yield return i.Condition;
                 yield return i.Then;
-                if (i.Else is not null) yield return i.Else;
+                if (i.Else != null) yield return i.Else;
                 break;
 
             case TurnStmt t:
                 yield return t.Target;
-                if (t.Duration is not null) yield return t.Duration;
+                if (t.Duration != null) yield return t.Duration;
                 break;
 
             case CallStmt c:
@@ -173,31 +205,37 @@ public static class AstPrinter
         }
     }
 
-    private static string Symbol(BinaryOp op) => op switch
+    private static string Symbol(BinaryOp op)
     {
-        BinaryOp.Add => "+",
-        BinaryOp.Subtract => "-",
-        BinaryOp.Multiply => "*",
-        BinaryOp.Divide => "/",
-        BinaryOp.Modulo => "%",
-        BinaryOp.Equal => "==",
-        BinaryOp.NotEqual => "!=",
-        BinaryOp.Less => "<",
-        BinaryOp.LessEqual => "<=",
-        BinaryOp.Greater => ">",
-        BinaryOp.GreaterEqual => ">=",
-        BinaryOp.And => "&&",
-        BinaryOp.Or => "||",
-        _ => "?"
-    };
+        switch (op)
+        {
+            case BinaryOp.Add: return "+";
+            case BinaryOp.Subtract: return "-";
+            case BinaryOp.Multiply: return "*";
+            case BinaryOp.Divide: return "/";
+            case BinaryOp.Modulo: return "%";
+            case BinaryOp.Equal: return "==";
+            case BinaryOp.NotEqual: return "!=";
+            case BinaryOp.Less: return "<";
+            case BinaryOp.LessEqual: return "<=";
+            case BinaryOp.Greater: return ">";
+            case BinaryOp.GreaterEqual: return ">=";
+            case BinaryOp.And: return "&&";
+            case BinaryOp.Or: return "||";
+            default: return "?";
+        }
+    }
 
-    private static string Symbol(AssignOp op) => op switch
+    private static string Symbol(AssignOp op)
     {
-        AssignOp.Assign => "=",
-        AssignOp.Add => "+=",
-        AssignOp.Subtract => "-=",
-        AssignOp.Multiply => "*=",
-        AssignOp.Divide => "/=",
-        _ => "?"
-    };
+        switch (op)
+        {
+            case AssignOp.Assign: return "=";
+            case AssignOp.Add: return "+=";
+            case AssignOp.Subtract: return "-=";
+            case AssignOp.Multiply: return "*=";
+            case AssignOp.Divide: return "/=";
+            default: return "?";
+        }
+    }
 }

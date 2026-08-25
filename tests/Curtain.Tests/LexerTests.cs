@@ -21,8 +21,6 @@ public class LexerTests
         return tokens;
     }
 
-    // ── the basics ──────────────────────────────────────────────────────────
-
     [Fact]
     public void Empty_input_produces_only_end_of_file()
     {
@@ -80,8 +78,6 @@ public class LexerTests
         Assert.Equal("firearm", tokens[0].Text);
     }
 
-    // ── units: the interesting part ─────────────────────────────────────────
-
     [Fact]
     public void Plain_numbers_lex_as_numbers()
     {
@@ -104,7 +100,7 @@ public class LexerTests
     [Fact]
     public void Radians_are_normalised_to_degrees()
     {
-        // The whole compiler downstream can now assume "angle means degrees".
+        // Everything downstream can assume an angle is in degrees.
         var token = LexClean("3.14159265rad")[0];
 
         Assert.Equal(TokenKind.Angle, token.Kind);
@@ -140,8 +136,6 @@ public class LexerTests
         Assert.Equal(TokenKind.Identifier, tokens[2].Kind);
     }
 
-    // ── colours ─────────────────────────────────────────────────────────────
-
     [Fact]
     public void Six_digit_colour_literal()
     {
@@ -167,8 +161,6 @@ public class LexerTests
         Assert.Equal(new ColorValue(0xff, 0x44, 0x88, 0xcc), token.AsColor);
     }
 
-    // ── operators ───────────────────────────────────────────────────────────
-
     [Fact]
     public void Two_character_operators_win_over_one_character_operators()
     {
@@ -183,8 +175,6 @@ public class LexerTests
         ], tokens.Select(t => t.Kind));
     }
 
-    // ── strings ─────────────────────────────────────────────────────────────
-
     [Fact]
     public void Strings_resolve_escapes()
     {
@@ -195,8 +185,6 @@ public class LexerTests
         Assert.Equal(TokenKind.String, token.Kind);
         Assert.Equal("a\tb\nc", token.AsString);
     }
-
-    // ── spans ───────────────────────────────────────────────────────────────
 
     [Fact]
     public void Every_token_carries_an_accurate_span()
@@ -221,8 +209,6 @@ public class LexerTests
         Assert.Equal(new TextSpan(text.Length, 0), tokens[^1].Span);
     }
 
-    // ── error reporting ─────────────────────────────────────────────────────
-
     [Fact]
     public void Unknown_unit_suffix_is_reported_and_recovered()
     {
@@ -237,7 +223,7 @@ public class LexerTests
         Assert.Equal(2, diagnostic.Span.Start);
         Assert.Equal(7, diagnostic.Span.Length);
 
-        // Recovery: we still emit a usable token so the parser can continue.
+        // We still emit a usable token so the parser can carry on.
         Assert.Equal(TokenKind.Number, tokens[0].Kind);
         Assert.Equal(13.0, tokens[0].AsNumber);
     }
@@ -283,11 +269,9 @@ public class LexerTests
     {
         var (_, diagnostics) = Lex("13parsecs & #gg");
 
-        // Three independent mistakes, three diagnostics, one run.
+        // Three mistakes, three diagnostics, one run.
         Assert.Equal(3, diagnostics.Count);
     }
-
-    // ── the real example files must lex cleanly ─────────────────────────────
 
     [Theory]
     [InlineData("01_spiral.curtain")]

@@ -15,7 +15,7 @@ public class ParserTests
         return (unit, diagnostics);
     }
 
-    /// <summary>Parses a bare expression by wrapping it in the smallest legal program.</summary>
+    // Parses a bare expression by wrapping it in the smallest legal program.
     private static Expr Expression(string expressionText)
     {
         var (unit, diagnostics) = Parse($"pattern P {{ var x = {expressionText} }}");
@@ -31,8 +31,6 @@ public class ParserTests
         Assert.Empty(diagnostics.Sorted());
         return Assert.IsType<PatternDecl>(unit.Declarations[0]).Body;
     }
-
-    // ── operator precedence ─────────────────────────────────────────────────
 
     [Fact]
     public void Multiplication_binds_tighter_than_addition()
@@ -92,8 +90,6 @@ public class ParserTests
         Assert.IsType<UnaryExpr>(expr.Left);
     }
 
-    // ── postfix: calls and members ──────────────────────────────────────────
-
     [Fact]
     public void Call_with_an_argument()
     {
@@ -121,8 +117,6 @@ public class ParserTests
         Assert.IsType<PlayerExpr>(member.Target);
     }
 
-    // ── units survive into the tree ─────────────────────────────────────────
-
     [Fact]
     public void Radians_reach_the_tree_as_degrees()
     {
@@ -134,8 +128,6 @@ public class ParserTests
     {
         Assert.Equal(0.25, Assert.IsType<DurationLiteral>(Expression("250ms")).Seconds, 9);
     }
-
-    // ── statements ──────────────────────────────────────────────────────────
 
     [Fact]
     public void Spread_statement()
@@ -210,8 +202,6 @@ public class ParserTests
         Assert.Equal(AssignOp.Add, Assert.IsType<AssignStmt>(body.Statements[1]).Op);
     }
 
-    // ── spans ───────────────────────────────────────────────────────────────
-
     [Fact]
     public void Spans_survive_parsing_and_slice_the_original_source()
     {
@@ -224,8 +214,6 @@ public class ParserTests
         Assert.Equal("Spiral", text[pattern.NameSpan.Start..pattern.NameSpan.End]);
         Assert.Equal("13deg", text[variable.Initialiser.Span.Start..variable.Initialiser.Span.End]);
     }
-
-    // ── errors ──────────────────────────────────────────────────────────────
 
     [Theory]
     [InlineData("pattern P { var x = }", "E1008")]        // expression expected
@@ -250,8 +238,7 @@ public class ParserTests
     [Fact]
     public void One_stray_token_does_not_cascade_into_many_errors()
     {
-        // Without resynchronisation this produces a diagnostic per following
-        // statement. The whole point of panic-mode recovery is that it doesn't.
+        // Panic-mode recovery: one diagnostic, not one per following statement.
         var (_, diagnostics) = Parse("""
             pattern P {
                 var a = 0deg
@@ -272,8 +259,6 @@ public class ParserTests
         var (unit, _) = Parse("pattern P { { { { {");
         Assert.NotNull(unit);
     }
-
-    // ── the example programs are the acceptance test ────────────────────────
 
     [Theory]
     [InlineData("01_spiral.curtain", 1)]

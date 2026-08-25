@@ -3,20 +3,9 @@ using Curtain.Core.Text;
 
 namespace Curtain.Core.Syntax;
 
-/// <summary>
-/// A hand-written recursive-descent parser, with precedence climbing (Pratt
-/// style) for expressions.
-///
-/// Written by hand rather than generated, for one reason: error messages. A
-/// generated parser tells you "syntax error at line 12"; a hand-written one
-/// knows it was part-way through a `spread` and can say which keyword it
-/// wanted next. Given that Documentation &amp; Presentation and User Experience
-/// are both scored, that control is worth the extra code.
-///
-/// The parser never throws. On an unexpected token it reports a diagnostic,
-/// emits an Error node, and resynchronises at the next statement boundary, so
-/// a single stray brace does not produce forty cascading errors.
-/// </summary>
+// A hand-written recursive-descent parser, with precedence climbing for
+// expressions. It never throws: on an unexpected token it reports a
+// diagnostic, emits an Error node, and skips ahead to the next statement.
 public sealed class Parser
 {
     private readonly List<Token> _tokens;
@@ -29,19 +18,37 @@ public sealed class Parser
         _diagnostics = diagnostics;
     }
 
-    private Token Current => Peek(0);
-    private Token Ahead => Peek(1);
-    private bool AtEnd => Current.Kind == TokenKind.EndOfFile;
+    private Token Current
+    {
+        get { return Peek(0); }
+    }
+
+    private Token Ahead
+    {
+        get { return Peek(1); }
+    }
+
+    private bool AtEnd
+    {
+        get { return Current.Kind == TokenKind.EndOfFile; }
+    }
 
     private Token Peek(int offset)
     {
         var index = _position + offset;
-        return index < _tokens.Count ? _tokens[index] : _tokens[^1];
+        return index < _tokens.Count ? _tokens[index] : _tokens[_tokens.Count - 1];
     }
 
-    private Token Advance() => AtEnd ? Current : _tokens[_position++];
+    private Token Advance()
+    {
+        if (AtEnd) return Current;
+        return _tokens[_position++];
+    }
 
-    private bool Check(TokenKind kind) => Current.Kind == kind;
+    private bool Check(TokenKind kind)
+    {
+        return Current.Kind == kind;
+    }
 
     private bool Match(TokenKind kind)
     {
@@ -50,7 +57,7 @@ public sealed class Parser
         return true;
     }
 
-    /// <summary>Consumes the expected token, or reports and returns a synthetic one.</summary>
+    // Consumes the expected token, or reports and returns a synthetic one.
     private Token Expect(TokenKind kind, string? context = null)
     {
         if (Check(kind)) return Advance();
@@ -66,12 +73,8 @@ public sealed class Parser
         return new Token(kind, new TextSpan(Current.Span.Start, 0), string.Empty);
     }
 
-    /// <summary>
-    /// Like <see cref="Expect"/>, but reports whether the token was actually
-    /// there. Callers use the result to skip the sub-parse that the missing
-    /// keyword introduced — otherwise a single missing 'over' produces both
-    /// "expected 'over'" and "expected an expression", which is noise.
-    /// </summary>
+    // Like Expect, but says whether the token was really there, so the caller
+    // can skip the sub-parse the missing keyword introduced.
     private bool Accept(TokenKind kind, string? context = null)
     {
         if (Match(kind)) return true;
@@ -87,8 +90,6 @@ public sealed class Parser
         return false;
     }
 
-    // ── entry point ─────────────────────────────────────────────────────────
-
     public CompilationUnit ParseCompilationUnit()
     {
         var declarations = new List<Decl>();
@@ -99,15 +100,12 @@ public sealed class Parser
             var before = _position;
             declarations.Add(ParseDeclaration());
 
-            // Absolute guarantee against an infinite loop if a sub-parser ever
-            // fails to consume. Cheap insurance; costs one comparison.
+            // Guard against an infinite loop if a sub-parser consumes nothing.
             if (_position == before) Advance();
         }
 
         return new CompilationUnit(declarations, TextSpan.FromBounds(start, Current.Span.End));
     }
-
-    // ── declarations ────────────────────────────────────────────────────────
 
     private Decl ParseDeclaration()
     {
@@ -190,8 +188,6 @@ public sealed class Parser
             TextSpan.Cover(name.Span, value.Span));
     }
 
-    // ── blocks and statements ───────────────────────────────────────────────
-
     private Block ParseBlock()
     {
         var open = Expect(TokenKind.LBrace);
@@ -209,19 +205,22 @@ public sealed class Parser
         return new Block(statements, TextSpan.FromBounds(open.Span.Start, close.Span.End));
     }
 
-    private Stmt ParseStatement() => Current.Kind switch
+    private Stmt ParseStatement()
     {
-        TokenKind.Var => ParseVarDecl(),
-        TokenKind.Repeat => ParseRepeat(),
-        TokenKind.Wait => ParseWait(),
-        TokenKind.Fire => ParseFire(),
-        TokenKind.Spread => ParseSpread(),
-        TokenKind.Parallel => ParseParallel(),
-        TokenKind.If => ParseIf(),
-        TokenKind.Despawn => ParseDespawn(),
-        TokenKind.Turn => ParseTurn(),
-        _ => ParseExpressionStatement()
-    };
+        switch (Current.Kind)
+        {
+            case TokenKind.Var: return ParseVarDecl();
+            case TokenKind.Repeat: return ParseRepeat();
+            case TokenKind.Wait: return ParseWait();
+            case TokenKind.Fire: return ParseFire();
+            case TokenKind.Spread: return ParseSpread();
+            case TokenKind.Parallel: return ParseParallel();
+            case TokenKind.If: return ParseIf();
+            case TokenKind.Despawn: return ParseDespawn();
+            case TokenKind.Turn: return ParseTurn();
+            default: return ParseExpressionStatement();
+        }
+    }
 
     private Stmt ParseVarDecl()
     {
@@ -320,15 +319,18 @@ public sealed class Parser
 
         var count = ParseExpression();
 
-        // If a keyword is missing, skip the expression it introduced rather than
-        // parsing the *next* keyword as an expression and reporting twice.
-        var arc = Accept(TokenKind.Over, "after the spread count")
-            ? ParseExpression()
-            : new ErrorExpr(Current.Span);
+        // If the keyword is missing, skip its expression instead of reporting twice.
+        Expr arc;
+        if (Accept(TokenKind.Over, "after the spread count"))
+            arc = ParseExpression();
+        else
+            arc = new ErrorExpr(Current.Span);
 
-        var from = Accept(TokenKind.From, "after the spread arc")
-            ? ParseExpression()
-            : new ErrorExpr(Current.Span);
+        Expr from;
+        if (Accept(TokenKind.From, "after the spread arc"))
+            from = ParseExpression();
+        else
+            from = new ErrorExpr(Current.Span);
 
         var body = ParseBlock();
 
@@ -367,9 +369,11 @@ public sealed class Parser
     {
         var start = Advance().Span.Start;                    // 'turn'
 
-        var target = Accept(TokenKind.Toward, "after 'turn'")
-            ? ParseExpression()
-            : new ErrorExpr(Current.Span);
+        Expr target;
+        if (Accept(TokenKind.Toward, "after 'turn'"))
+            target = ParseExpression();
+        else
+            target = new ErrorExpr(Current.Span);
 
         Expr? duration = null;
         if (Match(TokenKind.Over)) duration = ParseExpression();
@@ -378,10 +382,8 @@ public sealed class Parser
         return new TurnStmt(target, duration, TextSpan.FromBounds(start, end));
     }
 
-    /// <summary>
-    /// Either an assignment (<c>speed = 320</c>, <c>a += 13deg</c>) or a bare
-    /// call used as a statement (<c>Phase1()</c>).
-    /// </summary>
+    // Either an assignment (speed = 320, a += 13deg) or a bare call used as a
+    // statement (Phase1()).
     private Stmt ParseExpressionStatement()
     {
         if (!CanStartExpression(Current.Kind))
@@ -399,23 +401,27 @@ public sealed class Parser
 
         var target = ParseExpression();
 
-        var op = Current.Kind switch
-        {
-            TokenKind.Equals => AssignOp.Assign,
-            TokenKind.PlusEquals => AssignOp.Add,
-            TokenKind.MinusEquals => AssignOp.Subtract,
-            TokenKind.StarEquals => AssignOp.Multiply,
-            TokenKind.SlashEquals => AssignOp.Divide,
-            _ => (AssignOp?)null
-        };
+        AssignOp? op;
 
-        if (op is not null)
+        switch (Current.Kind)
+        {
+            case TokenKind.Equals: op = AssignOp.Assign; break;
+            case TokenKind.PlusEquals: op = AssignOp.Add; break;
+            case TokenKind.MinusEquals: op = AssignOp.Subtract; break;
+            case TokenKind.StarEquals: op = AssignOp.Multiply; break;
+            case TokenKind.SlashEquals: op = AssignOp.Divide; break;
+            default: op = null; break;
+        }
+
+        if (op.HasValue)
         {
             Advance();
             var value = ParseExpression();
             Match(TokenKind.Semicolon);
 
-            if (target is not (IdentifierExpr or MemberExpr))
+            var assignable = target is IdentifierExpr || target is MemberExpr;
+
+            if (!assignable)
             {
                 _diagnostics.ReportError(
                     "E1006",
@@ -443,48 +449,79 @@ public sealed class Parser
         return new ErrorStmt(target.Span);
     }
 
-    private static bool CanStartExpression(TokenKind kind) => kind is
-        TokenKind.Number or TokenKind.Angle or TokenKind.Duration or TokenKind.Color or
-        TokenKind.String or TokenKind.Identifier or TokenKind.It or TokenKind.Player or
-        TokenKind.True or TokenKind.False or TokenKind.Minus or TokenKind.Bang or
-        TokenKind.LParen;
-
-    // ── expressions: precedence climbing ────────────────────────────────────
-
-    /// <summary>
-    /// Binding power of each infix operator. Higher binds tighter. Adding an
-    /// operator to the language is a single line here plus a token — that is
-    /// the whole appeal of doing it this way rather than one function per level.
-    /// </summary>
-    private static int InfixPrecedence(TokenKind kind) => kind switch
+    private static bool CanStartExpression(TokenKind kind)
     {
-        TokenKind.PipePipe => 1,
-        TokenKind.AmpAmp => 2,
-        TokenKind.EqualsEquals or TokenKind.BangEquals => 3,
-        TokenKind.Less or TokenKind.LessEquals or
-        TokenKind.Greater or TokenKind.GreaterEquals => 4,
-        TokenKind.Plus or TokenKind.Minus => 5,
-        TokenKind.Star or TokenKind.Slash or TokenKind.Percent => 6,
-        _ => 0
-    };
+        switch (kind)
+        {
+            case TokenKind.Number:
+            case TokenKind.Angle:
+            case TokenKind.Duration:
+            case TokenKind.Color:
+            case TokenKind.String:
+            case TokenKind.Identifier:
+            case TokenKind.It:
+            case TokenKind.Player:
+            case TokenKind.True:
+            case TokenKind.False:
+            case TokenKind.Minus:
+            case TokenKind.Bang:
+            case TokenKind.LParen:
+                return true;
+            default:
+                return false;
+        }
+    }
 
-    private static BinaryOp ToBinaryOp(TokenKind kind) => kind switch
+    // Binding power of each infix operator. Higher binds tighter; 0 means not infix.
+    private static int InfixPrecedence(TokenKind kind)
     {
-        TokenKind.Plus => BinaryOp.Add,
-        TokenKind.Minus => BinaryOp.Subtract,
-        TokenKind.Star => BinaryOp.Multiply,
-        TokenKind.Slash => BinaryOp.Divide,
-        TokenKind.Percent => BinaryOp.Modulo,
-        TokenKind.EqualsEquals => BinaryOp.Equal,
-        TokenKind.BangEquals => BinaryOp.NotEqual,
-        TokenKind.Less => BinaryOp.Less,
-        TokenKind.LessEquals => BinaryOp.LessEqual,
-        TokenKind.Greater => BinaryOp.Greater,
-        TokenKind.GreaterEquals => BinaryOp.GreaterEqual,
-        TokenKind.AmpAmp => BinaryOp.And,
-        TokenKind.PipePipe => BinaryOp.Or,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not an infix operator")
-    };
+        switch (kind)
+        {
+            case TokenKind.PipePipe:
+                return 1;
+            case TokenKind.AmpAmp:
+                return 2;
+            case TokenKind.EqualsEquals:
+            case TokenKind.BangEquals:
+                return 3;
+            case TokenKind.Less:
+            case TokenKind.LessEquals:
+            case TokenKind.Greater:
+            case TokenKind.GreaterEquals:
+                return 4;
+            case TokenKind.Plus:
+            case TokenKind.Minus:
+                return 5;
+            case TokenKind.Star:
+            case TokenKind.Slash:
+            case TokenKind.Percent:
+                return 6;
+            default:
+                return 0;
+        }
+    }
+
+    private static BinaryOp ToBinaryOp(TokenKind kind)
+    {
+        switch (kind)
+        {
+            case TokenKind.Plus: return BinaryOp.Add;
+            case TokenKind.Minus: return BinaryOp.Subtract;
+            case TokenKind.Star: return BinaryOp.Multiply;
+            case TokenKind.Slash: return BinaryOp.Divide;
+            case TokenKind.Percent: return BinaryOp.Modulo;
+            case TokenKind.EqualsEquals: return BinaryOp.Equal;
+            case TokenKind.BangEquals: return BinaryOp.NotEqual;
+            case TokenKind.Less: return BinaryOp.Less;
+            case TokenKind.LessEquals: return BinaryOp.LessEqual;
+            case TokenKind.Greater: return BinaryOp.Greater;
+            case TokenKind.GreaterEquals: return BinaryOp.GreaterEqual;
+            case TokenKind.AmpAmp: return BinaryOp.And;
+            case TokenKind.PipePipe: return BinaryOp.Or;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "not an infix operator");
+        }
+    }
 
     public Expr ParseExpression(int minPrecedence = 1)
     {
@@ -497,8 +534,7 @@ public sealed class Parser
 
             var op = ToBinaryOp(Advance().Kind);
 
-            // All our binary operators are left-associative, so the right-hand
-            // side must bind strictly tighter.
+            // All operators are left-associative, so the right side binds tighter.
             var right = ParseExpression(precedence + 1);
 
             left = new BinaryExpr(left, op, right, TextSpan.Cover(left.Span, right.Span));
@@ -521,7 +557,7 @@ public sealed class Parser
         return ParsePostfix();
     }
 
-    /// <summary>Handles the tightest-binding forms: calls and member access.</summary>
+    // The tightest-binding forms: calls and member access.
     private Expr ParsePostfix()
     {
         var expr = ParsePrimary();
@@ -620,18 +656,26 @@ public sealed class Parser
         }
     }
 
-    // ── error recovery ──────────────────────────────────────────────────────
+    private static bool StartsStatement(TokenKind kind)
+    {
+        switch (kind)
+        {
+            case TokenKind.Var:
+            case TokenKind.Repeat:
+            case TokenKind.Wait:
+            case TokenKind.Fire:
+            case TokenKind.Spread:
+            case TokenKind.Parallel:
+            case TokenKind.If:
+            case TokenKind.Despawn:
+            case TokenKind.Turn:
+                return true;
+            default:
+                return false;
+        }
+    }
 
-    private static bool StartsStatement(TokenKind kind) => kind is
-        TokenKind.Var or TokenKind.Repeat or TokenKind.Wait or TokenKind.Fire or
-        TokenKind.Spread or TokenKind.Parallel or TokenKind.If or
-        TokenKind.Despawn or TokenKind.Turn;
-
-    /// <summary>
-    /// Panic-mode recovery. Skip tokens until something that plausibly begins a
-    /// new statement, so the parser stops complaining about the wreckage of the
-    /// one it failed on.
-    /// </summary>
+    // Panic-mode recovery: skip ahead to something that could start a statement.
     private void SynchroniseToStatement()
     {
         while (!AtEnd)

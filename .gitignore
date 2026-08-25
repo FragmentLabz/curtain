@@ -6,3 +6,6 @@ obj/
 .vscode/
 *.swp
 .DS_Store
+
+# transfer scratch, not part of the project
+_to_delete/
