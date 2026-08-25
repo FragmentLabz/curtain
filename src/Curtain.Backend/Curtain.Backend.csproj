@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Curtain.Core\Curtain.Core.csproj" />
+    <ProjectReference Include="..\Curtain.Analysis\Curtain.Analysis.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
