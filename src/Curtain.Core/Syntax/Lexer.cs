@@ -8,34 +8,50 @@ namespace Curtain.Core.Syntax;
 // Turns source text into a flat list of tokens. Units are lexical: 13deg and
 // 0.05s are single tokens with a normalised value, and #ff4488 is a colour
 // literal. Bad input is reported as a diagnostic and lexing continues.
-public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
+public class Lexer
 {
-    private static readonly Dictionary<string, TokenKind> Keywords = new(StringComparer.Ordinal)
+    private static Dictionary<string, TokenKind> Keywords = BuildKeywords();
+
+    private static Dictionary<string, TokenKind> BuildKeywords()
     {
-        ["pattern"] = TokenKind.Pattern,
-        ["bullet"] = TokenKind.Bullet,
-        ["var"] = TokenKind.Var,
-        ["repeat"] = TokenKind.Repeat,
-        ["wait"] = TokenKind.Wait,
-        ["fire"] = TokenKind.Fire,
-        ["spread"] = TokenKind.Spread,
-        ["over"] = TokenKind.Over,
-        ["from"] = TokenKind.From,
-        ["parallel"] = TokenKind.Parallel,
-        ["on"] = TokenKind.On,
-        ["spawn"] = TokenKind.Spawn,
-        ["despawn"] = TokenKind.Despawn,
-        ["turn"] = TokenKind.Turn,
-        ["toward"] = TokenKind.Toward,
-        ["if"] = TokenKind.If,
-        ["else"] = TokenKind.Else,
-        ["it"] = TokenKind.It,
-        ["player"] = TokenKind.Player,
-        ["true"] = TokenKind.True,
-        ["false"] = TokenKind.False,
-    };
+        Dictionary<string, TokenKind> table = new Dictionary<string, TokenKind>();
+
+        table.Add("pattern", TokenKind.Pattern);
+        table.Add("bullet", TokenKind.Bullet);
+        table.Add("var", TokenKind.Var);
+        table.Add("repeat", TokenKind.Repeat);
+        table.Add("wait", TokenKind.Wait);
+        table.Add("fire", TokenKind.Fire);
+        table.Add("spread", TokenKind.Spread);
+        table.Add("over", TokenKind.Over);
+        table.Add("from", TokenKind.From);
+        table.Add("parallel", TokenKind.Parallel);
+        table.Add("on", TokenKind.On);
+        table.Add("spawn", TokenKind.Spawn);
+        table.Add("despawn", TokenKind.Despawn);
+        table.Add("turn", TokenKind.Turn);
+        table.Add("toward", TokenKind.Toward);
+        table.Add("if", TokenKind.If);
+        table.Add("else", TokenKind.Else);
+        table.Add("it", TokenKind.It);
+        table.Add("player", TokenKind.Player);
+        table.Add("true", TokenKind.True);
+        table.Add("false", TokenKind.False);
+
+        return table;
+    }
+
+    private SourceText _source;
+    private DiagnosticBag _diagnostics;
 
     private int _position;
+
+    public Lexer(SourceText source, DiagnosticBag diagnostics)
+    {
+        _source = source;
+        _diagnostics = diagnostics;
+        _position = 0;
+    }
 
     private char Current
     {
@@ -49,26 +65,67 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
 
     private bool AtEnd
     {
-        get { return _position >= source.Length; }
+        get { return _position >= _source.Length; }
     }
 
     private char Peek(int offset)
     {
-        var index = _position + offset;
-        return index < source.Length ? source[index] : '\0';
+        int index = _position + offset;
+
+        if (index < _source.Length)
+        {
+            return _source[index];
+        }
+
+        return '\0';
+    }
+
+    // The character tests, spelled out so there is no doubt about what counts.
+    private static bool IsDigit(char c)
+    {
+        return c >= '0' && c <= '9';
+    }
+
+    private static bool IsHexDigit(char c)
+    {
+        if (IsDigit(c))
+        {
+            return true;
+        }
+
+        if (c >= 'a' && c <= 'f')
+        {
+            return true;
+        }
+
+        if (c >= 'A' && c <= 'F')
+        {
+            return true;
+        }
+
+        return false;
     }
 
     public List<Token> Tokenize()
     {
-        var tokens = new List<Token>();
+        List<Token> tokens = new List<Token>();
 
         while (true)
         {
-            var token = NextToken();
-            if (token is null) continue;      // trivia: whitespace or comment
+            Token? token = NextToken();
+
+            // Null means we ate whitespace or a comment, so go round again.
+            if (token == null)
+            {
+                continue;
+            }
 
             tokens.Add(token);
-            if (token.Kind == TokenKind.EndOfFile) break;
+
+            if (token.Kind == TokenKind.EndOfFile)
+            {
+                break;
+            }
         }
 
         return tokens;
@@ -80,66 +137,165 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
         SkipWhitespace();
 
         if (AtEnd)
-            return new Token(TokenKind.EndOfFile, new TextSpan(source.Length, 0), string.Empty);
+        {
+            return new Token(TokenKind.EndOfFile, new TextSpan(_source.Length, 0), string.Empty);
+        }
 
-        var start = _position;
-        var c = Current;
+        int start = _position;
+        char c = Current;
 
-        if (c == '/' && Next == '/') { SkipLineComment(); return null; }
-        if (c == '/' && Next == '*') { SkipBlockComment(); return null; }
+        if (c == '/' && Next == '/')
+        {
+            SkipLineComment();
+            return null;
+        }
 
-        if (char.IsAsciiDigit(c)) return LexNumeric();
-        if (c == '#') return LexColor();
-        if (c == '"') return LexString();
-        if (char.IsLetter(c) || c == '_') return LexIdentifierOrKeyword();
+        if (c == '/' && Next == '*')
+        {
+            SkipBlockComment();
+            return null;
+        }
 
-        _position++;
+        if (IsDigit(c))
+        {
+            return LexNumeric();
+        }
+
+        if (c == '#')
+        {
+            return LexColor();
+        }
+
+        if (c == '"')
+        {
+            return LexString();
+        }
+
+        if (char.IsLetter(c) || c == '_')
+        {
+            return LexIdentifierOrKeyword();
+        }
+
+        _position = _position + 1;
 
         TokenKind kind;
-        var consumedSecond = false;
+
+        // True when the operator is two characters long, like '+=' or '&&'.
+        bool consumedSecond = false;
 
         switch (c)
         {
             case '+':
-                if (Current == '=') { kind = TokenKind.PlusEquals; consumedSecond = true; }
-                else kind = TokenKind.Plus;
+                if (Current == '=')
+                {
+                    kind = TokenKind.PlusEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Plus;
+                }
                 break;
             case '-':
-                if (Current == '=') { kind = TokenKind.MinusEquals; consumedSecond = true; }
-                else kind = TokenKind.Minus;
+                if (Current == '=')
+                {
+                    kind = TokenKind.MinusEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Minus;
+                }
                 break;
             case '*':
-                if (Current == '=') { kind = TokenKind.StarEquals; consumedSecond = true; }
-                else kind = TokenKind.Star;
+                if (Current == '=')
+                {
+                    kind = TokenKind.StarEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Star;
+                }
                 break;
             case '/':
-                if (Current == '=') { kind = TokenKind.SlashEquals; consumedSecond = true; }
-                else kind = TokenKind.Slash;
+                if (Current == '=')
+                {
+                    kind = TokenKind.SlashEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Slash;
+                }
                 break;
             case '=':
-                if (Current == '=') { kind = TokenKind.EqualsEquals; consumedSecond = true; }
-                else kind = TokenKind.Equals;
+                if (Current == '=')
+                {
+                    kind = TokenKind.EqualsEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Equals;
+                }
                 break;
             case '!':
-                if (Current == '=') { kind = TokenKind.BangEquals; consumedSecond = true; }
-                else kind = TokenKind.Bang;
+                if (Current == '=')
+                {
+                    kind = TokenKind.BangEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Bang;
+                }
                 break;
             case '<':
-                if (Current == '=') { kind = TokenKind.LessEquals; consumedSecond = true; }
-                else kind = TokenKind.Less;
+                if (Current == '=')
+                {
+                    kind = TokenKind.LessEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Less;
+                }
                 break;
             case '>':
-                if (Current == '=') { kind = TokenKind.GreaterEquals; consumedSecond = true; }
-                else kind = TokenKind.Greater;
+                if (Current == '=')
+                {
+                    kind = TokenKind.GreaterEquals;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Greater;
+                }
                 break;
 
+            // A single '&' or '|' is not an operator in Curtain.
             case '&':
-                if (Current == '&') { kind = TokenKind.AmpAmp; consumedSecond = true; }
-                else kind = TokenKind.Unknown;
+                if (Current == '&')
+                {
+                    kind = TokenKind.AmpAmp;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Unknown;
+                }
                 break;
             case '|':
-                if (Current == '|') { kind = TokenKind.PipePipe; consumedSecond = true; }
-                else kind = TokenKind.Unknown;
+                if (Current == '|')
+                {
+                    kind = TokenKind.PipePipe;
+                    consumedSecond = true;
+                }
+                else
+                {
+                    kind = TokenKind.Unknown;
+                }
                 break;
 
             case '%': kind = TokenKind.Percent; break;
@@ -157,17 +313,27 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
             default: kind = TokenKind.Unknown; break;
         }
 
-        if (consumedSecond) _position++;
+        if (consumedSecond)
+        {
+            _position = _position + 1;
+        }
 
-        var span = TextSpan.FromBounds(start, _position);
+        TextSpan span = TextSpan.FromBounds(start, _position);
 
         if (kind == TokenKind.Unknown)
         {
-            var help = c == '&' || c == '|'
-                ? $"did you mean '{c}{c}'?"
-                : "remove it, or put it inside a string literal";
+            string help;
 
-            diagnostics.ReportError(
+            if (c == '&' || c == '|')
+            {
+                help = $"did you mean '{c}{c}'?";
+            }
+            else
+            {
+                help = "remove it, or put it inside a string literal";
+            }
+
+            _diagnostics.ReportError(
                 "E0001",
                 $"unexpected character '{c}'",
                 span,
@@ -175,29 +341,35 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
                 help);
         }
 
-        return new Token(kind, span, source.GetText(span));
+        return new Token(kind, span, _source.GetText(span));
     }
 
     private void SkipWhitespace()
     {
-        while (!AtEnd && char.IsWhiteSpace(Current)) _position++;
+        while (!AtEnd && char.IsWhiteSpace(Current))
+        {
+            _position = _position + 1;
+        }
     }
 
     private void SkipLineComment()
     {
-        while (!AtEnd && Current != '\n') _position++;
+        while (!AtEnd && Current != '\n')
+        {
+            _position = _position + 1;
+        }
     }
 
     private void SkipBlockComment()
     {
-        var start = _position;
-        _position += 2;   // consume the opening /*
+        int start = _position;
+        _position = _position + 2;   // consume the opening /*
 
         while (true)
         {
             if (AtEnd)
             {
-                diagnostics.ReportError(
+                _diagnostics.ReportError(
                     "E0005",
                     "unterminated block comment",
                     new TextSpan(start, 2),
@@ -206,8 +378,13 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
                 return;
             }
 
-            if (Current == '*' && Next == '/') { _position += 2; return; }
-            _position++;
+            if (Current == '*' && Next == '/')
+            {
+                _position = _position + 2;
+                return;
+            }
+
+            _position = _position + 1;
         }
     }
 
@@ -215,28 +392,39 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
     // An unknown suffix is reported but still yields a token.
     private Token LexNumeric()
     {
-        var start = _position;
+        int start = _position;
 
-        while (!AtEnd && char.IsAsciiDigit(Current)) _position++;
+        while (!AtEnd && IsDigit(Current))
+        {
+            _position = _position + 1;
+        }
 
         // A '.' is only part of the number if a digit follows it, so that
         // `player.x` and `1.5` both lex correctly.
-        if (Current == '.' && char.IsAsciiDigit(Next))
+        if (Current == '.' && IsDigit(Next))
         {
-            _position++;
-            while (!AtEnd && char.IsAsciiDigit(Current)) _position++;
+            _position = _position + 1;
+
+            while (!AtEnd && IsDigit(Current))
+            {
+                _position = _position + 1;
+            }
         }
 
-        var numberEnd = _position;
-        var numberText = source.Text.Substring(start, numberEnd - start);
+        int numberEnd = _position;
+        string numberText = _source.Text.Substring(start, numberEnd - start);
 
         // A second '.' means something like 1.2.3.
-        if (Current == '.' && char.IsAsciiDigit(Next))
+        if (Current == '.' && IsDigit(Next))
         {
-            _position++;
-            while (!AtEnd && char.IsAsciiDigit(Current)) _position++;
+            _position = _position + 1;
 
-            diagnostics.ReportError(
+            while (!AtEnd && IsDigit(Current))
+            {
+                _position = _position + 1;
+            }
+
+            _diagnostics.ReportError(
                 "E0006",
                 "malformed number",
                 TextSpan.FromBounds(start, _position),
@@ -245,16 +433,24 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
         }
 
         // Unit suffix: any run of letters immediately after the digits.
-        var suffixStart = _position;
-        while (!AtEnd && char.IsLetter(Current)) _position++;
+        int suffixStart = _position;
 
-        var suffix = source.Text.Substring(suffixStart, _position - suffixStart);
-        var span = TextSpan.FromBounds(start, _position);
-        var text = source.GetText(span);
-
-        if (!double.TryParse(numberText, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        while (!AtEnd && char.IsLetter(Current))
         {
-            diagnostics.ReportError("E0006", "malformed number", span,
+            _position = _position + 1;
+        }
+
+        string suffix = _source.Text.Substring(suffixStart, _position - suffixStart);
+        TextSpan span = TextSpan.FromBounds(start, _position);
+        string text = _source.GetText(span);
+
+        double value;
+        bool parsed = double.TryParse(
+            numberText, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+        if (!parsed)
+        {
+            _diagnostics.ReportError("E0006", "malformed number", span,
                 "this is not a valid number");
             return new Token(TokenKind.Number, span, text, 0.0);
         }
@@ -278,7 +474,7 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
 
     private Token UnknownUnit(string suffix, int suffixStart, TextSpan span, string text, double value)
     {
-        diagnostics.ReportError(
+        _diagnostics.ReportError(
             "E0003",
             $"unknown unit suffix '{suffix}'",
             TextSpan.FromBounds(suffixStart, suffixStart + suffix.Length),
@@ -291,26 +487,35 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
 
     private Token LexColor()
     {
-        var start = _position;
-        _position++;   // consume '#'
+        int start = _position;
+        _position = _position + 1;   // consume '#'
 
-        var digitsStart = _position;
-        while (!AtEnd && char.IsAsciiHexDigit(Current)) _position++;
+        int digitsStart = _position;
 
-        var digits = source.Text.Substring(digitsStart, _position - digitsStart);
+        while (!AtEnd && IsHexDigit(Current))
+        {
+            _position = _position + 1;
+        }
+
+        string digits = _source.Text.Substring(digitsStart, _position - digitsStart);
 
         // If junk follows the hex run, swallow it so the caret covers the whole
         // broken literal rather than pointing at a lone '#'.
-        var junkStart = _position;
-        while (!AtEnd && char.IsLetterOrDigit(Current)) _position++;
-        var junk = source.Text.Substring(junkStart, _position - junkStart);
+        int junkStart = _position;
 
-        var span = TextSpan.FromBounds(start, _position);
-        var text = source.GetText(span);
+        while (!AtEnd && char.IsLetterOrDigit(Current))
+        {
+            _position = _position + 1;
+        }
+
+        string junk = _source.Text.Substring(junkStart, _position - junkStart);
+
+        TextSpan span = TextSpan.FromBounds(start, _position);
+        string text = _source.GetText(span);
 
         if (junk.Length > 0)
         {
-            diagnostics.ReportError(
+            _diagnostics.ReportError(
                 "E0004",
                 "malformed colour literal",
                 span,
@@ -320,32 +525,36 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
             return new Token(TokenKind.Color, span, text, new ColorValue(255, 255, 255));
         }
 
-        switch (digits.Length)
+        if (digits.Length == 3)
         {
-            // #rgb shorthand -> #rrggbb
-            case 3:
-            {
-                var r = Convert.ToByte($"{digits[0]}{digits[0]}", 16);
-                var g = Convert.ToByte($"{digits[1]}{digits[1]}", 16);
-                var b = Convert.ToByte($"{digits[2]}{digits[2]}", 16);
-                return new Token(TokenKind.Color, span, text, new ColorValue(r, g, b));
-            }
-            case 6:
-                return new Token(TokenKind.Color, span, text,
-                    new ColorValue(Hex(digits, 0), Hex(digits, 2), Hex(digits, 4)));
-            case 8:
-                return new Token(TokenKind.Color, span, text,
-                    new ColorValue(Hex(digits, 0), Hex(digits, 2), Hex(digits, 4), Hex(digits, 6)));
-            default:
-                diagnostics.ReportError(
-                    "E0004",
-                    "malformed colour literal",
-                    span,
-                    $"expected 3, 6 or 8 hex digits, found {digits.Length}",
-                    "colours look like '#f48', '#ff4488' or '#ff4488cc'");
+            // #rgb shorthand -> #rrggbb, so each digit is doubled up.
+            byte r = Convert.ToByte(digits.Substring(0, 1) + digits.Substring(0, 1), 16);
+            byte g = Convert.ToByte(digits.Substring(1, 1) + digits.Substring(1, 1), 16);
+            byte b = Convert.ToByte(digits.Substring(2, 1) + digits.Substring(2, 1), 16);
 
-                return new Token(TokenKind.Color, span, text, new ColorValue(255, 255, 255));
+            return new Token(TokenKind.Color, span, text, new ColorValue(r, g, b));
         }
+
+        if (digits.Length == 6)
+        {
+            return new Token(TokenKind.Color, span, text,
+                new ColorValue(Hex(digits, 0), Hex(digits, 2), Hex(digits, 4)));
+        }
+
+        if (digits.Length == 8)
+        {
+            return new Token(TokenKind.Color, span, text,
+                new ColorValue(Hex(digits, 0), Hex(digits, 2), Hex(digits, 4), Hex(digits, 6)));
+        }
+
+        _diagnostics.ReportError(
+            "E0004",
+            "malformed colour literal",
+            span,
+            $"expected 3, 6 or 8 hex digits, found {digits.Length}",
+            "colours look like '#f48', '#ff4488' or '#ff4488cc'");
+
+        return new Token(TokenKind.Color, span, text, new ColorValue(255, 255, 255));
     }
 
     private static byte Hex(string s, int i)
@@ -355,40 +564,43 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
 
     private Token LexString()
     {
-        var start = _position;
-        _position++;   // consume the opening quote
+        int start = _position;
+        _position = _position + 1;   // consume the opening quote
 
-        var sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder();
 
         while (true)
         {
             if (AtEnd || Current == '\n')
             {
-                var span = TextSpan.FromBounds(start, _position);
-                diagnostics.ReportError(
+                TextSpan unterminated = TextSpan.FromBounds(start, _position);
+
+                _diagnostics.ReportError(
                     "E0002",
                     "unterminated string",
-                    span,
+                    unterminated,
                     "this string is never closed",
                     "add a closing '\"' before the end of the line");
 
-                return new Token(TokenKind.String, span, source.GetText(span), sb.ToString());
+                return new Token(TokenKind.String, unterminated,
+                    _source.GetText(unterminated), sb.ToString());
             }
 
             if (Current == '"')
             {
-                _position++;
-                var span = TextSpan.FromBounds(start, _position);
-                return new Token(TokenKind.String, span, source.GetText(span), sb.ToString());
+                _position = _position + 1;
+
+                TextSpan closed = TextSpan.FromBounds(start, _position);
+                return new Token(TokenKind.String, closed, _source.GetText(closed), sb.ToString());
             }
 
             if (Current == '\\')
             {
-                _position++;
-                var escape = Current;
-                _position++;
+                _position = _position + 1;
+                char escape = Current;
+                _position = _position + 1;
 
-                var known = true;
+                bool known = true;
                 char decoded;
 
                 switch (escape)
@@ -408,7 +620,7 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
 
                 if (!known)
                 {
-                    diagnostics.ReportWarning(
+                    _diagnostics.ReportWarning(
                         "W0001",
                         $"unknown escape sequence '\\{escape}'",
                         new TextSpan(_position - 2, 2),
@@ -420,20 +632,29 @@ public sealed class Lexer(SourceText source, DiagnosticBag diagnostics)
             }
 
             sb.Append(Current);
-            _position++;
+            _position = _position + 1;
         }
     }
 
     private Token LexIdentifierOrKeyword()
     {
-        var start = _position;
+        int start = _position;
 
-        while (!AtEnd && (char.IsLetterOrDigit(Current) || Current == '_')) _position++;
+        while (!AtEnd && (char.IsLetterOrDigit(Current) || Current == '_'))
+        {
+            _position = _position + 1;
+        }
 
-        var span = TextSpan.FromBounds(start, _position);
-        var text = source.GetText(span);
+        TextSpan span = TextSpan.FromBounds(start, _position);
+        string text = _source.GetText(span);
 
-        if (Keywords.TryGetValue(text, out var keyword)) return new Token(keyword, span, text);
+        TokenKind keyword;
+
+        if (Keywords.TryGetValue(text, out keyword))
+        {
+            return new Token(keyword, span, text);
+        }
+
         return new Token(TokenKind.Identifier, span, text);
     }
 }

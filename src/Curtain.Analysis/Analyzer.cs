@@ -45,12 +45,16 @@ public class Analyzer
 
         foreach (Decl declaration in unit.Declarations)
         {
-            if (declaration is PatternDecl pattern)
+            if (declaration is PatternDecl)
             {
+                PatternDecl pattern = (PatternDecl)declaration;
+
                 AnalyzePattern(pattern);
             }
-            else if (declaration is BulletDecl bullet)
+            else if (declaration is BulletDecl)
             {
+                BulletDecl bullet = (BulletDecl)declaration;
+
                 AnalyzeBullet(bullet);
             }
         }
@@ -64,8 +68,10 @@ public class Analyzer
     {
         foreach (Decl declaration in unit.Declarations)
         {
-            if (declaration is PatternDecl pattern)
+            if (declaration is PatternDecl)
             {
+                PatternDecl pattern = (PatternDecl)declaration;
+
                 if (_patterns.ContainsKey(pattern.Name))
                 {
                     ReportDuplicate("pattern", pattern.Name, pattern.NameSpan,
@@ -77,8 +83,10 @@ public class Analyzer
                         new PatternSymbol(pattern.Name, pattern, pattern.NameSpan));
                 }
             }
-            else if (declaration is BulletDecl bullet)
+            else if (declaration is BulletDecl)
             {
+                BulletDecl bullet = (BulletDecl)declaration;
+
                 if (_bullets.ContainsKey(bullet.Name))
                 {
                     ReportDuplicate("bullet", bullet.Name, bullet.NameSpan,
@@ -163,44 +171,64 @@ public class Analyzer
 
     private void AnalyzeStatement(Stmt statement)
     {
-        if (statement is VarDecl variable)
+        if (statement is VarDecl)
         {
+            VarDecl variable = (VarDecl)statement;
+
             AnalyzeVarDecl(variable);
         }
-        else if (statement is AssignStmt assign)
+        else if (statement is AssignStmt)
         {
+            AssignStmt assign = (AssignStmt)statement;
+
             AnalyzeAssign(assign);
         }
-        else if (statement is RepeatStmt repeat)
+        else if (statement is RepeatStmt)
         {
+            RepeatStmt repeat = (RepeatStmt)statement;
+
             AnalyzeRepeat(repeat);
         }
-        else if (statement is WaitStmt wait)
+        else if (statement is WaitStmt)
         {
+            WaitStmt wait = (WaitStmt)statement;
+
             AnalyzeWait(wait);
         }
-        else if (statement is FireStmt fire)
+        else if (statement is FireStmt)
         {
+            FireStmt fire = (FireStmt)statement;
+
             AnalyzeFire(fire);
         }
-        else if (statement is SpreadStmt spread)
+        else if (statement is SpreadStmt)
         {
+            SpreadStmt spread = (SpreadStmt)statement;
+
             AnalyzeSpread(spread);
         }
-        else if (statement is ParallelStmt parallel)
+        else if (statement is ParallelStmt)
         {
+            ParallelStmt parallel = (ParallelStmt)statement;
+
             AnalyzeBlock(parallel.Body);
         }
-        else if (statement is IfStmt conditional)
+        else if (statement is IfStmt)
         {
+            IfStmt conditional = (IfStmt)statement;
+
             AnalyzeIf(conditional);
         }
-        else if (statement is TurnStmt turn)
+        else if (statement is TurnStmt)
         {
+            TurnStmt turn = (TurnStmt)statement;
+
             AnalyzeTurn(turn);
         }
-        else if (statement is CallStmt call)
+        else if (statement is CallStmt)
         {
+            CallStmt call = (CallStmt)statement;
+
             AnalyzePatternCall(call);
         }
         // DespawnStmt has nothing to check, and ErrorStmt was already reported.
@@ -216,7 +244,16 @@ public class Analyzer
         if (!declared)
         {
             VariableSymbol? existing = _scope.LookupLocal(variable.Name);
-            TextSpan first = existing != null ? existing.DeclaredAt : variable.NameSpan;
+            TextSpan first;
+
+            if (existing != null)
+            {
+                first = existing.DeclaredAt;
+            }
+            else
+            {
+                first = variable.NameSpan;
+            }
 
             ReportDuplicate("variable", variable.Name, variable.NameSpan, first);
         }
@@ -293,9 +330,16 @@ public class Analyzer
         {
             string? suggestion = Suggestion.Closest(fire.BulletType, _bullets.Keys);
 
-            string help = suggestion != null
-                ? $"did you mean '{suggestion}'?"
-                : $"declare it first: bullet {fire.BulletType} {{ ... }}";
+            string help;
+
+            if (suggestion != null)
+            {
+                help = $"did you mean '{suggestion}'?";
+            }
+            else
+            {
+                help = $"declare it first: bullet {fire.BulletType} {{ ... }}";
+            }
 
             _diagnostics.ReportError(
                 "E2002",
@@ -396,9 +440,16 @@ public class Analyzer
         {
             string? suggestion = Suggestion.Closest(callee.Name, _patterns.Keys);
 
-            string help = suggestion != null
-                ? $"did you mean '{suggestion}'?"
-                : $"declare it first: pattern {callee.Name} {{ ... }}";
+            string help;
+
+            if (suggestion != null)
+            {
+                help = $"did you mean '{suggestion}'?";
+            }
+            else
+            {
+                help = $"declare it first: pattern {callee.Name} {{ ... }}";
+            }
 
             _diagnostics.ReportError(
                 "E2008",
@@ -428,9 +479,16 @@ public class Analyzer
             {
                 string? suggestion = Suggestion.Closest(property.Name, BulletProperties.AllNames());
 
-                string help = suggestion != null
-                    ? $"did you mean '{suggestion}'?"
-                    : "known properties are: " + string.Join(", ", BulletProperties.AllNames());
+                string help;
+
+                if (suggestion != null)
+                {
+                    help = $"did you mean '{suggestion}'?";
+                }
+                else
+                {
+                    help = "known properties are: " + string.Join(", ", BulletProperties.AllNames());
+                }
 
                 _diagnostics.ReportError(
                     "E2004",
@@ -481,13 +539,38 @@ public class Analyzer
         if (expression is PlayerExpr) return CurtainType.Unknown;
 
         if (expression is ItExpr) return TypeOfIt(expression.Span);
-        if (expression is IdentifierExpr identifier) return TypeOfIdentifier(identifier);
-        if (expression is UnaryExpr unary) return TypeOfUnary(unary);
-        if (expression is BinaryExpr binary) return TypeOfBinary(binary);
-        if (expression is CallExpr call) return TypeOfCall(call);
-
-        if (expression is MemberExpr member)
+        if (expression is IdentifierExpr)
         {
+            IdentifierExpr identifier = (IdentifierExpr)expression;
+
+            return TypeOfIdentifier(identifier);
+        }
+
+        if (expression is UnaryExpr)
+        {
+            UnaryExpr unary = (UnaryExpr)expression;
+
+            return TypeOfUnary(unary);
+        }
+
+        if (expression is BinaryExpr)
+        {
+            BinaryExpr binary = (BinaryExpr)expression;
+
+            return TypeOfBinary(binary);
+        }
+
+        if (expression is CallExpr)
+        {
+            CallExpr call = (CallExpr)expression;
+
+            return TypeOfCall(call);
+        }
+
+        if (expression is MemberExpr)
+        {
+            MemberExpr member = (MemberExpr)expression;
+
             TypeOf(member.Target);
             return CurtainType.Unknown;
         }
@@ -683,9 +766,16 @@ public class Analyzer
         {
             string? suggestion = Suggestion.Closest(callee.Name, Builtins.AllNames());
 
-            string help = suggestion != null
-                ? $"did you mean '{suggestion}'?"
-                : "built-in functions are: " + string.Join(", ", Builtins.AllNames());
+            string help;
+
+            if (suggestion != null)
+            {
+                help = $"did you mean '{suggestion}'?";
+            }
+            else
+            {
+                help = "built-in functions are: " + string.Join(", ", Builtins.AllNames());
+            }
 
             _diagnostics.ReportError(
                 "E2001",
@@ -769,8 +859,10 @@ public class Analyzer
         {
             // Usually they just forgot the unit. If it is a literal, quote
             // their own number back at them.
-            if (expression is NumberLiteral literal)
+            if (expression is NumberLiteral)
             {
+                NumberLiteral literal = (NumberLiteral)expression;
+
                 help = $"did you mean '{FormatNumber(literal.Value)}{expectedSuffix}'?";
             }
             else
@@ -810,9 +902,16 @@ public class Analyzer
         List<string> visible = _scope.AllVisibleNames();
         string? suggestion = Suggestion.Closest(name, visible);
 
-        string help = suggestion != null
-            ? $"did you mean '{suggestion}'?"
-            : $"declare it first: var {name} = 0";
+        string help;
+
+        if (suggestion != null)
+        {
+            help = $"did you mean '{suggestion}'?";
+        }
+        else
+        {
+            help = $"declare it first: var {name} = 0";
+        }
 
         _diagnostics.ReportError(
             "E2001",

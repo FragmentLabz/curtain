@@ -246,21 +246,29 @@ public class Interpreter : IBackend
 
     private IEnumerable<double> ExecuteStatement(Stmt statement, RuntimeScope scope, Fiber fiber, int depth)
     {
-        if (statement is VarDecl variable)
+        if (statement is VarDecl)
         {
+            VarDecl variable = (VarDecl)statement;
+
             scope.Declare(variable.Name, Evaluate(variable.Initialiser, scope, fiber));
         }
-        else if (statement is AssignStmt assign)
+        else if (statement is AssignStmt)
         {
+            AssignStmt assign = (AssignStmt)statement;
+
             ExecuteAssign(assign, scope, fiber);
         }
-        else if (statement is WaitStmt wait)
+        else if (statement is WaitStmt)
         {
+            WaitStmt wait = (WaitStmt)statement;
+
             Value duration = Evaluate(wait.Duration, scope, fiber);
             yield return duration.Number;
         }
-        else if (statement is FireStmt fire)
+        else if (statement is FireStmt)
         {
+            FireStmt fire = (FireStmt)statement;
+
             ExecuteFire(fire, scope, fiber);
         }
         else if (statement is DespawnStmt)
@@ -272,43 +280,55 @@ public class Interpreter : IBackend
                 fiber.Self.IsAlive = false;
             }
         }
-        else if (statement is RepeatStmt repeat)
+        else if (statement is RepeatStmt)
         {
+            RepeatStmt repeat = (RepeatStmt)statement;
+
             foreach (double pause in ExecuteRepeat(repeat, scope, fiber, depth))
             {
                 yield return pause;
             }
         }
-        else if (statement is SpreadStmt spread)
+        else if (statement is SpreadStmt)
         {
+            SpreadStmt spread = (SpreadStmt)statement;
+
             foreach (double pause in ExecuteSpread(spread, scope, fiber, depth))
             {
                 yield return pause;
             }
         }
-        else if (statement is IfStmt conditional)
+        else if (statement is IfStmt)
         {
+            IfStmt conditional = (IfStmt)statement;
+
             foreach (double pause in ExecuteIf(conditional, scope, fiber, depth))
             {
                 yield return pause;
             }
         }
-        else if (statement is ParallelStmt parallel)
+        else if (statement is ParallelStmt)
         {
+            ParallelStmt parallel = (ParallelStmt)statement;
+
             foreach (double pause in ExecuteParallel(parallel, scope, fiber, depth))
             {
                 yield return pause;
             }
         }
-        else if (statement is TurnStmt turn)
+        else if (statement is TurnStmt)
         {
+            TurnStmt turn = (TurnStmt)statement;
+
             foreach (double pause in ExecuteTurn(turn, scope, fiber))
             {
                 yield return pause;
             }
         }
-        else if (statement is CallStmt call)
+        else if (statement is CallStmt)
         {
+            CallStmt call = (CallStmt)statement;
+
             foreach (double pause in ExecutePatternCall(call, fiber, depth))
             {
                 yield return pause;
@@ -664,23 +684,80 @@ public class Interpreter : IBackend
 
     private Value Evaluate(Expr expression, RuntimeScope scope, Fiber fiber)
     {
-        if (expression is NumberLiteral number) return Value.FromNumber(number.Value);
-        if (expression is AngleLiteral angle) return Value.FromAngle(angle.Degrees);
-        if (expression is DurationLiteral duration) return Value.FromDuration(duration.Seconds);
-        if (expression is ColorLiteral color) return Value.FromColor(color.Value);
-        if (expression is StringLiteral text) return Value.FromString(text.Value);
-        if (expression is BoolLiteral boolean) return Value.FromBool(boolean.Value);
+        if (expression is NumberLiteral)
+        {
+            NumberLiteral number = (NumberLiteral)expression;
+
+            return Value.FromNumber(number.Value);
+        }
+
+        if (expression is AngleLiteral)
+        {
+            AngleLiteral angle = (AngleLiteral)expression;
+
+            return Value.FromAngle(angle.Degrees);
+        }
+
+        if (expression is DurationLiteral)
+        {
+            DurationLiteral duration = (DurationLiteral)expression;
+
+            return Value.FromDuration(duration.Seconds);
+        }
+
+        if (expression is ColorLiteral)
+        {
+            ColorLiteral color = (ColorLiteral)expression;
+
+            return Value.FromColor(color.Value);
+        }
+
+        if (expression is StringLiteral)
+        {
+            StringLiteral text = (StringLiteral)expression;
+
+            return Value.FromString(text.Value);
+        }
+
+        if (expression is BoolLiteral)
+        {
+            BoolLiteral boolean = (BoolLiteral)expression;
+
+            return Value.FromBool(boolean.Value);
+        }
 
         // `it` is an ordinary variable; `spread` declares it before the body.
         if (expression is ItExpr) return ReadName("it", scope, fiber);
 
-        if (expression is IdentifierExpr identifier) return ReadName(identifier.Name, scope, fiber);
+        if (expression is IdentifierExpr)
+        {
+            IdentifierExpr identifier = (IdentifierExpr)expression;
+
+            return ReadName(identifier.Name, scope, fiber);
+        }
 
         if (expression is PlayerExpr) return Value.Nothing();
 
-        if (expression is UnaryExpr unary) return EvaluateUnary(unary, scope, fiber);
-        if (expression is BinaryExpr binary) return EvaluateBinary(binary, scope, fiber);
-        if (expression is CallExpr call) return EvaluateCall(call, scope, fiber);
+        if (expression is UnaryExpr)
+        {
+            UnaryExpr unary = (UnaryExpr)expression;
+
+            return EvaluateUnary(unary, scope, fiber);
+        }
+
+        if (expression is BinaryExpr)
+        {
+            BinaryExpr binary = (BinaryExpr)expression;
+
+            return EvaluateBinary(binary, scope, fiber);
+        }
+
+        if (expression is CallExpr)
+        {
+            CallExpr call = (CallExpr)expression;
+
+            return EvaluateCall(call, scope, fiber);
+        }
 
         return Value.FromNumber(0.0);
     }

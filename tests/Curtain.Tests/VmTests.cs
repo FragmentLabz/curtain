@@ -10,23 +10,28 @@ namespace Curtain.Tests;
 // programs through the tree-walker and the VM and check they agree.
 public class VmTests
 {
-    private static (CompilationUnit Unit, AnalysisResult Program) Compile(string text)
+    // Runs the whole front end. The syntax tree comes back through `unit`,
+    // because the compiler needs both it and the analyser's tables.
+    private static AnalysisResult Compile(string text, out CompilationUnit unit)
     {
-        var source = new SourceText(text, "test.curtain");
-        var diagnostics = new DiagnosticBag();
+        SourceText source = new SourceText(text, "test.curtain");
+        DiagnosticBag diagnostics = new DiagnosticBag();
 
-        var tokens = new Lexer(source, diagnostics).Tokenize();
-        var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
-        var program = new Analyzer(diagnostics, source).Analyze(unit);
+        List<Token> tokens = new Lexer(source, diagnostics).Tokenize();
+        unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
+
+        AnalysisResult program = new Analyzer(diagnostics, source).Analyze(unit);
 
         Assert.Empty(diagnostics.Sorted());
 
-        return (unit, program);
+        return program;
     }
 
     private static BytecodeProgram Bytecode(string text)
     {
-        var (unit, program) = Compile(text);
+        CompilationUnit unit;
+        AnalysisResult program = Compile(text, out unit);
+
         return new Compiler(program).Compile(unit);
     }
 
@@ -37,14 +42,16 @@ public class VmTests
 
     private static RunResult RunOnTreeWalker(string text, string patternName, double seconds)
     {
-        var (_, program) = Compile(text);
+        CompilationUnit unit;
+        AnalysisResult program = Compile(text, out unit);
+
         return new Interpreter(program, new World()).Run(patternName, seconds, false);
     }
 
     [Fact]
     public void A_pattern_becomes_a_chunk()
     {
-        var bytecode = Bytecode("pattern P { fire bullet { angle: 0deg } }");
+        BytecodeProgram bytecode = Bytecode("pattern P { fire bullet { angle: 0deg } }");
 
         Assert.True(bytecode.PatternChunks.ContainsKey("P"));
         Assert.NotEmpty(bytecode.Chunks[bytecode.PatternChunks["P"]].Code);
@@ -53,7 +60,7 @@ public class VmTests
     [Fact]
     public void The_whole_spiral_compiles_to_under_thirty_instructions()
     {
-        var text =
+        string text =
             "pattern Spiral {\n var a = 0deg\n" +
             " repeat 200 { fire bullet { speed: 120, angle: a, color: #ff4488 }\n" +
             "  a += 13deg\n  wait 0.05s } }";
@@ -64,11 +71,11 @@ public class VmTests
     [Fact]
     public void An_on_spawn_block_gets_its_own_chunk()
     {
-        var text =
+        string text =
             "bullet B {\n speed: 10\n on spawn { wait 1s\n despawn }\n}\n" +
             "pattern P { fire B { angle: 0deg } }";
 
-        var bytecode = Bytecode(text);
+        BytecodeProgram bytecode = Bytecode(text);
 
         // One for the pattern, one for the on-spawn block.
         Assert.Equal(2, bytecode.Chunks.Count);
@@ -77,11 +84,11 @@ public class VmTests
     [Fact]
     public void A_fire_site_records_the_bullet_type_and_its_properties()
     {
-        var text =
+        string text =
             "bullet Homing {\n speed: 150\n color: #ffcc00\n}\n" +
             "pattern P { fire Homing { angle: 45deg } }";
 
-        var spec = Assert.Single(Bytecode(text).Fires);
+        FireSpec spec = Assert.Single(Bytecode(text).Fires);
 
         Assert.Equal("Homing", spec.BulletTypeName);
 
@@ -93,7 +100,7 @@ public class VmTests
     [Fact]
     public void Every_local_variable_gets_a_slot()
     {
-        var bytecode = Bytecode("pattern P {\n var a = 1\n var b = 2\n var c = 3\n}");
+        BytecodeProgram bytecode = Bytecode("pattern P {\n var a = 1\n var b = 2\n var c = 3\n}");
 
         Assert.True(bytecode.Chunks[0].LocalCount >= 3);
     }
@@ -101,8 +108,8 @@ public class VmTests
     [Fact]
     public void The_disassembler_names_what_each_argument_means()
     {
-        var text = "pattern P { fire bullet { speed: 120 } }";
-        var listing = Disassembler.Print(Bytecode(text));
+        string text = "pattern P { fire bullet { speed: 120 } }";
+        string listing = Disassembler.Print(Bytecode(text));
 
         Assert.Contains("PushConst", listing);
         Assert.Contains("Fire", listing);
@@ -112,9 +119,9 @@ public class VmTests
     [Fact]
     public void The_vm_fires_bullets()
     {
-        var result = RunOnVm("pattern P { fire bullet { speed: 120, angle: 45deg } }", "P", 1.0);
+        RunResult result = RunOnVm("pattern P { fire bullet { speed: 120, angle: 45deg } }", "P", 1.0);
 
-        var spawn = Assert.Single(result.Spawns);
+        SpawnEvent spawn = Assert.Single(result.Spawns);
 
         Assert.Equal(120.0, spawn.Speed, 0.001);
         Assert.Equal(45.0, spawn.Angle, 0.001);
@@ -123,7 +130,7 @@ public class VmTests
     [Fact]
     public void The_vm_reports_a_pattern_that_does_not_exist()
     {
-        var result = RunOnVm("pattern P { despawn }", "Nope", 1.0);
+        RunResult result = RunOnVm("pattern P { despawn }", "Nope", 1.0);
 
         Assert.Single(result.Errors);
     }
@@ -132,15 +139,15 @@ public class VmTests
     public void Short_circuit_operators_do_not_evaluate_the_right_hand_side()
     {
         // Checks && compiles to jumps and short-circuits instead of running both sides.
-        var text = "pattern P {\n var a = false\n if a && 1 > 0 { despawn }\n fire bullet { speed: 7 } }";
+        string text = "pattern P {\n var a = false\n if a && 1 > 0 { despawn }\n fire bullet { speed: 7 } }";
 
         Assert.Equal(7.0, Assert.Single(RunOnVm(text, "P", 0.5).Spawns).Speed, 0.001);
     }
 
     private static void AssertBackendsAgree(string text, string patternName, double seconds)
     {
-        var tree = RunOnTreeWalker(text, patternName, seconds);
-        var vm = RunOnVm(text, patternName, seconds);
+        RunResult tree = RunOnTreeWalker(text, patternName, seconds);
+        RunResult vm = RunOnVm(text, patternName, seconds);
 
         Assert.Empty(tree.Errors);
         Assert.Empty(vm.Errors);
@@ -150,10 +157,10 @@ public class VmTests
         Assert.Equal(tree.FramesRun, vm.FramesRun);
         Assert.Equal(tree.FinishedNaturally, vm.FinishedNaturally);
 
-        for (var i = 0; i < tree.Spawns.Count; i++)
+        for (int i = 0; i < tree.Spawns.Count; i++)
         {
-            var a = tree.Spawns[i];
-            var b = vm.Spawns[i];
+            SpawnEvent a = tree.Spawns[i];
+            SpawnEvent b = vm.Spawns[i];
 
             Assert.Equal(a.Time, b.Time, 0.0001);
             Assert.Equal(a.BulletType, b.BulletType);
@@ -187,7 +194,7 @@ public class VmTests
     [Fact]
     public void The_vm_matches_the_tree_walker_on_bullets_with_scripts()
     {
-        var text =
+        string text =
             "bullet Splitter {\n speed: 90\n color: #aa66ff\n" +
             " on spawn {\n wait 0.4s\n" +
             "  spread 5 over 360deg from 0deg { fire bullet { speed: 160, angle: it } }\n" +
@@ -200,7 +207,7 @@ public class VmTests
     [Fact]
     public void The_vm_matches_the_tree_walker_on_homing_bullets()
     {
-        var text =
+        string text =
             "bullet Homing {\n speed: 150\n" +
             " on spawn { wait 0.3s\n turn toward player over 0.5s\n speed = 320 }\n}\n" +
             "pattern P { fire Homing { angle: 0deg } }";
@@ -211,7 +218,7 @@ public class VmTests
     [Fact]
     public void The_vm_matches_the_tree_walker_on_parallel_patterns()
     {
-        var text =
+        string text =
             "pattern A { repeat 4 { fire bullet { speed: 1 }\n wait 0.2s } }\n" +
             "pattern B { repeat 4 { fire bullet { speed: 2 }\n wait 0.3s } }\n" +
             "pattern Both { parallel { A() B() }\n fire bullet { speed: 3 } }";
@@ -223,7 +230,7 @@ public class VmTests
     public void A_parallel_branch_can_still_see_variables_declared_before_it()
     {
         // The branch gets its own fiber but keeps the outer frame's locals, so `a` resolves.
-        var text =
+        string text =
             "pattern Inner { despawn }\n" +
             "pattern P {\n var a = 42deg\n parallel { fire bullet { angle: a } } }";
 
@@ -235,7 +242,7 @@ public class VmTests
     [Fact]
     public void The_vm_matches_the_tree_walker_on_patterns_calling_patterns()
     {
-        var text =
+        string text =
             "pattern A { fire bullet { speed: 1 }\n wait 0.5s\n fire bullet { speed: 2 } }\n" +
             "pattern B { A()\n fire bullet { speed: 3 } }";
 
@@ -249,7 +256,7 @@ public class VmTests
     public void The_vm_matches_the_tree_walker_on_every_example(
         string fileName, string patternName, double seconds)
     {
-        var text = File.ReadAllText(AnalyzerTests.ExamplePath(fileName));
+        string text = File.ReadAllText(AnalyzerTests.ExamplePath(fileName));
 
         AssertBackendsAgree(text, patternName, seconds);
     }
@@ -257,9 +264,9 @@ public class VmTests
     [Fact]
     public void The_boss_example_still_runs_to_its_end_on_the_vm()
     {
-        var text = File.ReadAllText(AnalyzerTests.ExamplePath("03_boss.curtain"));
+        string text = File.ReadAllText(AnalyzerTests.ExamplePath("03_boss.curtain"));
 
-        var result = RunOnVm(text, "BossFight", 60.0);
+        RunResult result = RunOnVm(text, "BossFight", 60.0);
 
         Assert.True(result.FinishedNaturally);
         Assert.True(result.PeakBullets > 200, $"expected a busy screen, saw {result.PeakBullets}");

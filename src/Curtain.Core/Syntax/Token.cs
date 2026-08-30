@@ -5,14 +5,39 @@ namespace Curtain.Core.Syntax;
 // A single lexical unit. Value holds the decoded payload for literals, so the
 // parser never re-parses text. Angles are stored in degrees and durations in
 // seconds, whatever unit was written.
-public sealed record Token(TokenKind Kind, TextSpan Span, string Text, object? Value = null)
+public class Token
 {
+    public TokenKind Kind;
+    public TextSpan Span;
+    public string Text;
+
+    // The decoded literal: a double, a string or a ColorValue. Null for
+    // tokens that do not carry one, such as '{' or a keyword.
+    public object? Value;
+
+    public Token(TokenKind kind, TextSpan span, string text)
+        : this(kind, span, text, null)
+    {
+    }
+
+    public Token(TokenKind kind, TextSpan span, string text, object? value)
+    {
+        Kind = kind;
+        Span = span;
+        Text = text;
+        Value = value;
+    }
+
     public double AsNumber
     {
         get
         {
-            if (Value is double d) return d;
-            throw new InvalidOperationException($"{Kind} token has no numeric value.");
+            if (Value is double)
+            {
+                return (double)Value;
+            }
+
+            throw new InvalidOperationException(Kind + " token has no numeric value.");
         }
     }
 
@@ -20,8 +45,12 @@ public sealed record Token(TokenKind Kind, TextSpan Span, string Text, object? V
     {
         get
         {
-            if (Value is string s) return s;
-            throw new InvalidOperationException($"{Kind} token has no string value.");
+            if (Value is string)
+            {
+                return (string)Value;
+            }
+
+            throw new InvalidOperationException(Kind + " token has no string value.");
         }
     }
 
@@ -29,8 +58,12 @@ public sealed record Token(TokenKind Kind, TextSpan Span, string Text, object? V
     {
         get
         {
-            if (Value is ColorValue c) return c;
-            throw new InvalidOperationException($"{Kind} token has no colour value.");
+            if (Value is ColorValue)
+            {
+                return (ColorValue)Value;
+            }
+
+            throw new InvalidOperationException(Kind + " token has no colour value.");
         }
     }
 
@@ -41,16 +74,40 @@ public sealed record Token(TokenKind Kind, TextSpan Span, string Text, object? V
 
     public override string ToString()
     {
-        return $"{Kind} '{Text}' {Span}";
+        return Kind + " '" + Text + "' " + Span;
     }
 }
 
 // An RGBA colour, written as #rrggbb or #rrggbbaa.
-public readonly record struct ColorValue(byte R, byte G, byte B, byte A = 255)
+public struct ColorValue
 {
+    public byte R;
+    public byte G;
+    public byte B;
+    public byte A;
+
+    public ColorValue(byte r, byte g, byte b)
+        : this(r, g, b, 255)
+    {
+    }
+
+    public ColorValue(byte r, byte g, byte b, byte a)
+    {
+        R = r;
+        G = g;
+        B = b;
+        A = a;
+    }
+
     public override string ToString()
     {
-        if (A == 255) return $"#{R:x2}{G:x2}{B:x2}";
-        return $"#{R:x2}{G:x2}{B:x2}{A:x2}";
+        string rgb = R.ToString("x2") + G.ToString("x2") + B.ToString("x2");
+
+        if (A == 255)
+        {
+            return "#" + rgb;
+        }
+
+        return "#" + rgb + A.ToString("x2");
     }
 }

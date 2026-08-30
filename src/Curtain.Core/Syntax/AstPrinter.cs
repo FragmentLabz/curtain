@@ -8,201 +8,466 @@ public static class AstPrinter
 {
     public static string Print(Node node)
     {
-        var sb = new StringBuilder();
-        Write(sb, node, string.Empty, isLast: true, isRoot: true);
+        StringBuilder sb = new StringBuilder();
+        WriteRoot(sb, node);
+
         return sb.ToString();
     }
 
-    private static void Write(StringBuilder sb, Node node, string indent, bool isLast, bool isRoot = false)
+    // The root line has no branch drawn in front of it.
+    private static void WriteRoot(StringBuilder sb, Node node)
     {
-        if (!isRoot)
+        sb.AppendLine(Describe(node));
+
+        List<Node> children = Children(node);
+
+        for (int i = 0; i < children.Count; i++)
         {
-            sb.Append(indent);
-            sb.Append(isLast ? "└─ " : "├─ ");
+            bool last = i == children.Count - 1;
+            Write(sb, children[i], string.Empty, last);
+        }
+    }
+
+    private static void Write(StringBuilder sb, Node node, string indent, bool isLast)
+    {
+        sb.Append(indent);
+
+        if (isLast)
+        {
+            sb.Append("└─ ");
+        }
+        else
+        {
+            sb.Append("├─ ");
         }
 
         sb.AppendLine(Describe(node));
 
-        var childIndent = isRoot ? string.Empty : indent + (isLast ? "   " : "│  ");
+        // Children of the last item need no vertical bar carried down.
+        string childIndent;
 
-        var children = new List<Node>();
-        foreach (var child in Children(node)) children.Add(child);
+        if (isLast)
+        {
+            childIndent = indent + "   ";
+        }
+        else
+        {
+            childIndent = indent + "│  ";
+        }
 
-        for (var i = 0; i < children.Count; i++)
-            Write(sb, children[i], childIndent, i == children.Count - 1);
+        List<Node> children = Children(node);
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            bool last = i == children.Count - 1;
+            Write(sb, children[i], childIndent, last);
+        }
     }
 
     private static string Describe(Node node)
     {
-        switch (node)
+        if (node is CompilationUnit)
         {
-            case CompilationUnit u:
-                return $"CompilationUnit ({u.Declarations.Count} declarations)";
+            CompilationUnit u = (CompilationUnit)node;
 
-            case PatternDecl p:
-                return $"Pattern '{p.Name}'";
-            case BulletDecl b:
-                return $"Bullet '{b.Name}'" +
-                       (b.Properties.Count > 0 ? $" ({b.Properties.Count} properties)" : "") +
-                       (b.OnSpawn != null ? " +on spawn" : "");
-            case ErrorDecl:
-                return "<error declaration>";
-
-            case Block b:
-                return $"Block ({b.Statements.Count} statements)";
-            case PropertyInit p:
-                return $"Property '{p.Name}'";
-
-            case VarDecl v:
-                return $"Var '{v.Name}'";
-            case AssignStmt a:
-                return $"Assign {Symbol(a.Op)}";
-            case RepeatStmt:
-                return "Repeat";
-            case WaitStmt:
-                return "Wait";
-            case FireStmt f:
-                return $"Fire {f.BulletType ?? "<anonymous bullet>"}";
-            case SpreadStmt:
-                return "Spread";
-            case ParallelStmt:
-                return "Parallel";
-            case IfStmt i:
-                return i.Else is null ? "If" : "If/Else";
-            case DespawnStmt:
-                return "Despawn";
-            case TurnStmt t:
-                return t.Duration is null ? "Turn" : "Turn (over duration)";
-            case CallStmt:
-                return "CallStatement";
-            case ErrorStmt:
-                return "<error statement>";
-
-            case NumberLiteral n:
-                return $"Number {n.Value:0.####}";
-            case AngleLiteral a:
-                return $"Angle {a.Degrees:0.####}deg";
-            case DurationLiteral d:
-                return $"Duration {d.Seconds:0.####}s";
-            case ColorLiteral c:
-                return $"Color {c.Value}";
-            case StringLiteral s:
-                return $"String \"{s.Value}\"";
-            case BoolLiteral b:
-                return $"Bool {(b.Value ? "true" : "false")}";
-            case IdentifierExpr i:
-                return $"Identifier '{i.Name}'";
-            case ItExpr:
-                return "It";
-            case PlayerExpr:
-                return "Player";
-            case UnaryExpr u:
-                return $"Unary {(u.Op == UnaryOp.Negate ? "-" : "!")}";
-            case BinaryExpr b:
-                return $"Binary {Symbol(b.Op)}";
-            case CallExpr c:
-                return $"Call ({c.Arguments.Count} arguments)";
-            case MemberExpr m:
-                return $"Member '.{m.Name}'";
-            case ErrorExpr:
-                return "<error expression>";
-
-            default:
-                return node.GetType().Name;
+            return $"CompilationUnit ({u.Declarations.Count} declarations)";
         }
+
+        if (node is PatternDecl)
+        {
+            PatternDecl p = (PatternDecl)node;
+
+            return $"Pattern '{p.Name}'";
+        }
+
+        if (node is BulletDecl)
+        {
+            BulletDecl b = (BulletDecl)node;
+
+            string text = $"Bullet '{b.Name}'";
+
+            if (b.Properties.Count > 0)
+            {
+                text = text + $" ({b.Properties.Count} properties)";
+            }
+
+            if (b.OnSpawn != null)
+            {
+                text = text + " +on spawn";
+            }
+
+            return text;
+        }
+
+        if (node is ErrorDecl)
+        {
+            return "<error declaration>";
+        }
+
+        if (node is Block)
+        {
+            Block b = (Block)node;
+
+            return $"Block ({b.Statements.Count} statements)";
+        }
+
+        if (node is PropertyInit)
+        {
+            PropertyInit p = (PropertyInit)node;
+
+            return $"Property '{p.Name}'";
+        }
+
+        if (node is VarDecl)
+        {
+            VarDecl v = (VarDecl)node;
+
+            return $"Var '{v.Name}'";
+        }
+
+        if (node is AssignStmt)
+        {
+            AssignStmt a = (AssignStmt)node;
+
+            return "Assign " + Symbol(a.Op);
+        }
+
+        if (node is RepeatStmt)
+        {
+            return "Repeat";
+        }
+
+        if (node is WaitStmt)
+        {
+            return "Wait";
+        }
+
+        if (node is FireStmt)
+        {
+            FireStmt f = (FireStmt)node;
+
+            if (f.BulletType == null)
+            {
+                return "Fire <anonymous bullet>";
+            }
+
+            return "Fire " + f.BulletType;
+        }
+
+        if (node is SpreadStmt)
+        {
+            return "Spread";
+        }
+
+        if (node is ParallelStmt)
+        {
+            return "Parallel";
+        }
+
+        if (node is IfStmt)
+        {
+            IfStmt i = (IfStmt)node;
+
+            if (i.Else == null)
+            {
+                return "If";
+            }
+
+            return "If/Else";
+        }
+
+        if (node is DespawnStmt)
+        {
+            return "Despawn";
+        }
+
+        if (node is TurnStmt)
+        {
+            TurnStmt t = (TurnStmt)node;
+
+            if (t.Duration == null)
+            {
+                return "Turn";
+            }
+
+            return "Turn (over duration)";
+        }
+
+        if (node is CallStmt)
+        {
+            return "CallStatement";
+        }
+
+        if (node is ErrorStmt)
+        {
+            return "<error statement>";
+        }
+
+        if (node is NumberLiteral)
+        {
+            NumberLiteral n = (NumberLiteral)node;
+
+            return $"Number {n.Value:0.####}";
+        }
+
+        if (node is AngleLiteral)
+        {
+            AngleLiteral a = (AngleLiteral)node;
+
+            return $"Angle {a.Degrees:0.####}deg";
+        }
+
+        if (node is DurationLiteral)
+        {
+            DurationLiteral d = (DurationLiteral)node;
+
+            return $"Duration {d.Seconds:0.####}s";
+        }
+
+        if (node is ColorLiteral)
+        {
+            ColorLiteral c = (ColorLiteral)node;
+
+            return "Color " + c.Value;
+        }
+
+        if (node is StringLiteral)
+        {
+            StringLiteral s = (StringLiteral)node;
+
+            return "String \"" + s.Value + "\"";
+        }
+
+        if (node is BoolLiteral)
+        {
+            BoolLiteral b = (BoolLiteral)node;
+
+            if (b.Value)
+            {
+                return "Bool true";
+            }
+
+            return "Bool false";
+        }
+
+        if (node is IdentifierExpr)
+        {
+            IdentifierExpr i = (IdentifierExpr)node;
+
+            return $"Identifier '{i.Name}'";
+        }
+
+        if (node is ItExpr)
+        {
+            return "It";
+        }
+
+        if (node is PlayerExpr)
+        {
+            return "Player";
+        }
+
+        if (node is UnaryExpr)
+        {
+            UnaryExpr u = (UnaryExpr)node;
+
+            if (u.Op == UnaryOp.Negate)
+            {
+                return "Unary -";
+            }
+
+            return "Unary !";
+        }
+
+        if (node is BinaryExpr)
+        {
+            BinaryExpr b = (BinaryExpr)node;
+
+            return "Binary " + Symbol(b.Op);
+        }
+
+        if (node is CallExpr)
+        {
+            CallExpr c = (CallExpr)node;
+
+            return $"Call ({c.Arguments.Count} arguments)";
+        }
+
+        if (node is MemberExpr)
+        {
+            MemberExpr m = (MemberExpr)node;
+
+            return $"Member '.{m.Name}'";
+        }
+
+        if (node is ErrorExpr)
+        {
+            return "<error expression>";
+        }
+
+        return node.GetType().Name;
     }
 
-    private static IEnumerable<Node> Children(Node node)
+    // The child nodes of a node, in the order they should be printed.
+    private static List<Node> Children(Node node)
     {
-        switch (node)
+        List<Node> children = new List<Node>();
+
+        if (node is CompilationUnit)
         {
-            case CompilationUnit u:
-                foreach (var d in u.Declarations) yield return d;
-                break;
+            CompilationUnit u = (CompilationUnit)node;
 
-            case PatternDecl p:
-                yield return p.Body;
-                break;
-
-            case BulletDecl b:
-                foreach (var p in b.Properties) yield return p;
-                if (b.OnSpawn != null) yield return b.OnSpawn;
-                break;
-
-            case Block b:
-                foreach (var s in b.Statements) yield return s;
-                break;
-
-            case PropertyInit p:
-                yield return p.Value;
-                break;
-
-            case VarDecl v:
-                yield return v.Initialiser;
-                break;
-
-            case AssignStmt a:
-                yield return a.Target;
-                yield return a.Value;
-                break;
-
-            case RepeatStmt r:
-                yield return r.Count;
-                yield return r.Body;
-                break;
-
-            case WaitStmt w:
-                yield return w.Duration;
-                break;
-
-            case FireStmt f:
-                foreach (var p in f.Properties) yield return p;
-                break;
-
-            case SpreadStmt s:
-                yield return s.Count;
-                yield return s.Arc;
-                yield return s.From;
-                yield return s.Body;
-                break;
-
-            case ParallelStmt p:
-                yield return p.Body;
-                break;
-
-            case IfStmt i:
-                yield return i.Condition;
-                yield return i.Then;
-                if (i.Else != null) yield return i.Else;
-                break;
-
-            case TurnStmt t:
-                yield return t.Target;
-                if (t.Duration != null) yield return t.Duration;
-                break;
-
-            case CallStmt c:
-                yield return c.Call;
-                break;
-
-            case UnaryExpr u:
-                yield return u.Operand;
-                break;
-
-            case BinaryExpr b:
-                yield return b.Left;
-                yield return b.Right;
-                break;
-
-            case CallExpr c:
-                yield return c.Callee;
-                foreach (var a in c.Arguments) yield return a;
-                break;
-
-            case MemberExpr m:
-                yield return m.Target;
-                break;
+            foreach (Decl d in u.Declarations)
+            {
+                children.Add(d);
+            }
         }
+        else if (node is PatternDecl)
+        {
+            PatternDecl p = (PatternDecl)node;
+
+            children.Add(p.Body);
+        }
+        else if (node is BulletDecl)
+        {
+            BulletDecl b = (BulletDecl)node;
+
+            foreach (PropertyInit p in b.Properties)
+            {
+                children.Add(p);
+            }
+
+            if (b.OnSpawn != null)
+            {
+                children.Add(b.OnSpawn);
+            }
+        }
+        else if (node is Block)
+        {
+            Block b = (Block)node;
+
+            foreach (Stmt s in b.Statements)
+            {
+                children.Add(s);
+            }
+        }
+        else if (node is PropertyInit)
+        {
+            PropertyInit p = (PropertyInit)node;
+
+            children.Add(p.Value);
+        }
+        else if (node is VarDecl)
+        {
+            VarDecl v = (VarDecl)node;
+
+            children.Add(v.Initialiser);
+        }
+        else if (node is AssignStmt)
+        {
+            AssignStmt a = (AssignStmt)node;
+
+            children.Add(a.Target);
+            children.Add(a.Value);
+        }
+        else if (node is RepeatStmt)
+        {
+            RepeatStmt r = (RepeatStmt)node;
+
+            children.Add(r.Count);
+            children.Add(r.Body);
+        }
+        else if (node is WaitStmt)
+        {
+            WaitStmt w = (WaitStmt)node;
+
+            children.Add(w.Duration);
+        }
+        else if (node is FireStmt)
+        {
+            FireStmt f = (FireStmt)node;
+
+            foreach (PropertyInit p in f.Properties)
+            {
+                children.Add(p);
+            }
+        }
+        else if (node is SpreadStmt)
+        {
+            SpreadStmt s = (SpreadStmt)node;
+
+            children.Add(s.Count);
+            children.Add(s.Arc);
+            children.Add(s.From);
+            children.Add(s.Body);
+        }
+        else if (node is ParallelStmt)
+        {
+            ParallelStmt p = (ParallelStmt)node;
+
+            children.Add(p.Body);
+        }
+        else if (node is IfStmt)
+        {
+            IfStmt i = (IfStmt)node;
+
+            children.Add(i.Condition);
+            children.Add(i.Then);
+
+            if (i.Else != null)
+            {
+                children.Add(i.Else);
+            }
+        }
+        else if (node is TurnStmt)
+        {
+            TurnStmt t = (TurnStmt)node;
+
+            children.Add(t.Target);
+
+            if (t.Duration != null)
+            {
+                children.Add(t.Duration);
+            }
+        }
+        else if (node is CallStmt)
+        {
+            CallStmt c = (CallStmt)node;
+
+            children.Add(c.Call);
+        }
+        else if (node is UnaryExpr)
+        {
+            UnaryExpr u = (UnaryExpr)node;
+
+            children.Add(u.Operand);
+        }
+        else if (node is BinaryExpr)
+        {
+            BinaryExpr b = (BinaryExpr)node;
+
+            children.Add(b.Left);
+            children.Add(b.Right);
+        }
+        else if (node is CallExpr)
+        {
+            CallExpr c = (CallExpr)node;
+
+            children.Add(c.Callee);
+
+            foreach (Expr a in c.Arguments)
+            {
+                children.Add(a);
+            }
+        }
+        else if (node is MemberExpr)
+        {
+            MemberExpr m = (MemberExpr)node;
+
+            children.Add(m.Target);
+        }
+
+        return children;
     }
 
     private static string Symbol(BinaryOp op)

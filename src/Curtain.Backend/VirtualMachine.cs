@@ -313,9 +313,16 @@ public class VirtualMachine : IBackend
                 case OpCode.LoadProp:
                 {
                     string name = frame.Chunk.Names[instruction.A];
-                    Value? property = fiber.Self != null
-                        ? BulletRuntime.GetProperty(fiber.Self, name)
-                        : null;
+                    Value? property;
+
+                    if (fiber.Self != null)
+                    {
+                        property = BulletRuntime.GetProperty(fiber.Self, name);
+                    }
+                    else
+                    {
+                        property = null;
+                    }
 
                     frame.Push(property ?? Value.FromNumber(0.0));
                     frame.Ip++;

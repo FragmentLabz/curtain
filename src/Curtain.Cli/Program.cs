@@ -12,22 +12,32 @@ public static class Program
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        if (args.Length == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help")
         {
             PrintUsage();
             return 0;
         }
 
-        var command = args[0];
-        var path = args.Length > 1 ? args[1] : null;
-        var noColor = Environment.GetEnvironmentVariable("NO_COLOR") is not null;
+        string command = args[0];
 
-        foreach (var arg in args)
+        string? path = null;
+
+        if (args.Length > 1)
         {
-            if (arg == "--no-color") noColor = true;
+            path = args[1];
         }
 
-        if (path is null)
+        bool noColor = Environment.GetEnvironmentVariable("NO_COLOR") != null;
+
+        foreach (string arg in args)
+        {
+            if (arg == "--no-color")
+            {
+                noColor = true;
+            }
+        }
+
+        if (path == null)
         {
             Console.Error.WriteLine($"error: '{command}' needs a file path");
             return 2;
@@ -39,9 +49,9 @@ public static class Program
             return 2;
         }
 
-        var source = SourceText.FromFile(path);
-        var diagnostics = new DiagnosticBag();
-        var tokens = new Lexer(source, diagnostics).Tokenize();
+        SourceText source = SourceText.FromFile(path);
+        DiagnosticBag diagnostics = new DiagnosticBag();
+        List<Token> tokens = new Lexer(source, diagnostics).Tokenize();
 
         switch (command)
         {
@@ -51,19 +61,24 @@ public static class Program
 
             case "parse":
             {
-                var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
-                if (!diagnostics.HasErrors) Console.Write(AstPrinter.Print(unit));
+                CompilationUnit unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
+
+                if (!diagnostics.HasErrors)
+                {
+                    Console.Write(AstPrinter.Print(unit));
+                }
+
                 break;
             }
 
             case "check":
             {
-                var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
+                CompilationUnit unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
 
                 // Skip the analyser if parsing failed, or we just pile errors on errors.
                 if (!diagnostics.HasErrors)
                 {
-                    _ = new Analyzer(diagnostics, source).Analyze(unit);
+                    new Analyzer(diagnostics, source).Analyze(unit);
                 }
 
                 break;   // diagnostics are reported below
@@ -71,14 +86,14 @@ public static class Program
 
             case "run":
             {
-                var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
+                CompilationUnit unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
 
                 if (diagnostics.HasErrors)
                 {
                     break;
                 }
 
-                var program = new Analyzer(diagnostics, source).Analyze(unit);
+                AnalysisResult program = new Analyzer(diagnostics, source).Analyze(unit);
 
                 // Don't run anything unless the file checks out.
                 if (diagnostics.HasErrors)
@@ -86,16 +101,27 @@ public static class Program
                     break;
                 }
 
-                var patternName = ReadOption(args, "--pattern") ?? LastPatternName(program);
-                var seconds = ReadNumberOption(args, "--seconds", 3.0);
+                string? patternName = ReadOption(args, "--pattern");
 
-                if (patternName is null)
+                if (patternName == null)
+                {
+                    patternName = LastPatternName(program);
+                }
+
+                double seconds = ReadNumberOption(args, "--seconds", 3.0);
+
+                if (patternName == null)
                 {
                     Console.Error.WriteLine("error: this file declares no patterns to run");
                     return 2;
                 }
 
-                var backendName = ReadOption(args, "--backend") ?? "vm";
+                string? backendName = ReadOption(args, "--backend");
+
+                if (backendName == null)
+                {
+                    backendName = "vm";
+                }
 
                 RunPattern(program, unit, patternName, seconds,
                     ReadOption(args, "--html"), source.Text, backendName);
@@ -104,13 +130,21 @@ public static class Program
 
             case "compile":
             {
-                var unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
-                if (diagnostics.HasErrors) break;
+                CompilationUnit unit = new Parser(tokens, diagnostics).ParseCompilationUnit();
 
-                var program = new Analyzer(diagnostics, source).Analyze(unit);
-                if (diagnostics.HasErrors) break;
+                if (diagnostics.HasErrors)
+                {
+                    break;
+                }
 
-                var bytecode = new Compiler(program).Compile(unit);
+                AnalysisResult program = new Analyzer(diagnostics, source).Analyze(unit);
+
+                if (diagnostics.HasErrors)
+                {
+                    break;
+                }
+
+                BytecodeProgram bytecode = new Compiler(program).Compile(unit);
                 Console.Write(Disassembler.Print(bytecode));
                 break;
             }
@@ -128,7 +162,7 @@ public static class Program
         AnalysisResult program, CompilationUnit unit, string patternName, double seconds,
         string? htmlPath, string sourceCode, string backendName)
     {
-        var world = new World();
+        World world = new World();
 
         // Both backends implement IBackend, so we can pick one at run time.
         IBackend backend;
@@ -143,10 +177,10 @@ public static class Program
         }
 
         // Only record where every bullet went if we are about to draw them.
-        var recordTracks = htmlPath is not null;
+        bool recordTracks = htmlPath != null;
 
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var result = backend.Run(patternName, seconds, recordTracks);
+        System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        RunResult result = backend.Run(patternName, seconds, recordTracks);
         stopwatch.Stop();
 
         Console.WriteLine(
@@ -158,11 +192,11 @@ public static class Program
         Console.WriteLine(new string('─', 52));
 
         // Patterns can spawn thousands of bullets, so only list the first few.
-        var shown = Math.Min(result.Spawns.Count, 20);
+        int shown = Math.Min(result.Spawns.Count, 20);
 
-        for (var i = 0; i < shown; i++)
+        for (int i = 0; i < shown; i++)
         {
-            var spawn = result.Spawns[i];
+            SpawnEvent spawn = result.Spawns[i];
 
             Console.WriteLine(
                 $"{spawn.Time,-8:0.000} {spawn.BulletType,-12} " +
@@ -187,17 +221,17 @@ public static class Program
             Console.WriteLine("the pattern ran to its end");
         }
 
-        foreach (var error in result.Errors)
+        foreach (string error in result.Errors)
         {
             Console.Error.WriteLine($"runtime error: {error}");
         }
 
-        if (htmlPath is not null)
+        if (htmlPath != null)
         {
-            var trace = TraceJson.Build(patternName, sourceCode, world, result);
+            string trace = TraceJson.Build(patternName, sourceCode, world, result);
             File.WriteAllText(htmlPath, HtmlPlayer.Build(trace));
 
-            var kb = new FileInfo(htmlPath).Length / 1024;
+            long kb = new FileInfo(htmlPath).Length / 1024;
 
             Console.WriteLine();
             Console.WriteLine($"wrote {htmlPath} ({kb} KB) — open it in a browser");
@@ -209,7 +243,7 @@ public static class Program
     {
         string? last = null;
 
-        foreach (var name in program.Patterns.Keys)
+        foreach (string name in program.Patterns.Keys)
         {
             last = name;
         }
@@ -217,11 +251,15 @@ public static class Program
         return last;
     }
 
+    // Finds "--name value" in the command line and gives back the value.
     private static string? ReadOption(string[] args, string name)
     {
-        for (var i = 0; i < args.Length - 1; i++)
+        for (int i = 0; i < args.Length - 1; i++)
         {
-            if (args[i] == name) return args[i + 1];
+            if (args[i] == name)
+            {
+                return args[i + 1];
+            }
         }
 
         return null;
@@ -229,11 +267,16 @@ public static class Program
 
     private static double ReadNumberOption(string[] args, string name, double fallback)
     {
-        var text = ReadOption(args, name);
+        string? text = ReadOption(args, name);
 
-        if (text is not null && double.TryParse(text, out var value))
+        if (text != null)
         {
-            return value;
+            double value;
+
+            if (double.TryParse(text, out value))
+            {
+                return value;
+            }
         }
 
         return fallback;
@@ -243,32 +286,55 @@ public static class Program
     {
         if (diagnostics.Count == 0)
         {
-            Console.WriteLine(noColor ? "ok: no problems found" : "\u001b[32mok\u001b[0m: no problems found");
+            if (noColor)
+            {
+                Console.WriteLine("ok: no problems found");
+            }
+            else
+            {
+                Console.WriteLine("\u001b[32mok\u001b[0m: no problems found");
+            }
+
             return 0;
         }
 
-        var renderer = new DiagnosticRenderer(source, useColor: !noColor);
+        DiagnosticRenderer renderer = new DiagnosticRenderer(source, !noColor);
         Console.WriteLine();
         Console.Write(renderer.Render(diagnostics.Sorted()));
 
-        var errors = 0;
-        var warnings = 0;
+        int errors = 0;
+        int warnings = 0;
 
-        foreach (var d in diagnostics)
+        foreach (Diagnostic d in diagnostics)
         {
-            if (d.Severity == Severity.Error) errors++;
-            else if (d.Severity == Severity.Warning) warnings++;
+            if (d.Severity == Severity.Error)
+            {
+                errors = errors + 1;
+            }
+            else if (d.Severity == Severity.Warning)
+            {
+                warnings = warnings + 1;
+            }
         }
 
         Console.WriteLine();
         Console.WriteLine($"{Plural(errors, "error")}, {Plural(warnings, "warning")}");
 
-        return errors > 0 ? 1 : 0;
+        if (errors > 0)
+        {
+            return 1;
+        }
+
+        return 0;
     }
 
     private static string Plural(int count, string noun)
     {
-        if (count == 1) return $"1 {noun}";
+        if (count == 1)
+        {
+            return $"1 {noun}";
+        }
+
         return $"{count} {noun}s";
     }
 
@@ -277,25 +343,39 @@ public static class Program
         Console.WriteLine($"{"KIND",-12} {"SPAN",-14} {"TEXT",-16} VALUE");
         Console.WriteLine(new string('─', 64));
 
-        foreach (var token in tokens)
+        foreach (Token token in tokens)
         {
             string value;
 
-            if (token.Value is null)
+            if (token.Value == null)
             {
                 value = string.Empty;
             }
-            else if (token.Value is double d)
+            else if (token.Value is double)
             {
+                double d = (double)token.Value;
                 value = d.ToString("0.####");
             }
             else
             {
-                value = token.Value.ToString() ?? string.Empty;
+                string? asText = token.Value.ToString();
+
+                if (asText == null)
+                {
+                    value = string.Empty;
+                }
+                else
+                {
+                    value = asText;
+                }
             }
 
-            var text = token.Text.Replace("\n", "\\n");
-            if (text.Length > 15) text = text.Substring(0, 12) + "...";
+            string text = token.Text.Replace("\n", "\\n");
+
+            if (text.Length > 15)
+            {
+                text = text.Substring(0, 12) + "...";
+            }
 
             Console.WriteLine($"{token.Kind,-12} {token.Span,-14} {text,-16} {value}");
         }
@@ -306,22 +386,20 @@ public static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("""
-            curtain — a language for bullet patterns
+        Console.WriteLine(@"curtain — a language for bullet patterns
 
-            usage:
-              curtain tokens <file>    lex a file and dump the token stream
-              curtain parse  <file>    parse a file and print the syntax tree
-              curtain check  <file>    lex, parse, type-check, report problems
-              curtain compile <file>   check it, then print the bytecode
-              curtain run    <file>    check it, compile it, and run the pattern
+usage:
+  curtain tokens <file>    lex a file and dump the token stream
+  curtain parse  <file>    parse a file and print the syntax tree
+  curtain check  <file>    lex, parse, type-check, report problems
+  curtain compile <file>   check it, then print the bytecode
+  curtain run    <file>    check it, compile it, and run the pattern
 
-            options:
-              --pattern <name>         which pattern to run (default: the last one)
-              --seconds <n>            how long to run it for (default: 3)
-              --html <file>            also write a playable HTML animation
-              --backend vm|tree        which backend to run on (default: vm)
-              --no-color               disable ANSI colour output
-            """);
+options:
+  --pattern <name>         which pattern to run (default: the last one)
+  --seconds <n>            how long to run it for (default: 3)
+  --html <file>            also write a playable HTML animation
+  --backend vm|tree        which backend to run on (default: vm)
+  --no-color               disable ANSI colour output");
     }
 }
