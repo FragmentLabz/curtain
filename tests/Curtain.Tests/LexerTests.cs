@@ -6,39 +6,43 @@ namespace Curtain.Tests;
 
 public class LexerTests
 {
-    private static (List<Token> Tokens, DiagnosticBag Diagnostics) Lex(string text)
+    // Lexes the text and hands back the diagnostics as well, for the tests
+    // that care about what went wrong.
+    private static List<Token> Lex(string text, out DiagnosticBag diagnostics)
     {
-        var source = new SourceText(text, "test.curtain");
-        var diagnostics = new DiagnosticBag();
-        var tokens = new Lexer(source, diagnostics).Tokenize();
-        return (tokens, diagnostics);
+        SourceText source = new SourceText(text, "test.curtain");
+        diagnostics = new DiagnosticBag();
+
+        return new Lexer(source, diagnostics).Tokenize();
     }
 
+    // For the tests that expect no diagnostics at all.
     private static List<Token> LexClean(string text)
     {
-        var (tokens, diagnostics) = Lex(text);
+        DiagnosticBag diagnostics;
+        List<Token> tokens = Lex(text, out diagnostics);
+
         Assert.Empty(diagnostics.Sorted());
+
         return tokens;
     }
 
     [Fact]
     public void Empty_input_produces_only_end_of_file()
     {
-        var tokens = LexClean("");
+        List<Token> tokens = LexClean("");
 
-        var token = Assert.Single(tokens);
+        Token token = Assert.Single(tokens);
         Assert.Equal(TokenKind.EndOfFile, token.Kind);
     }
 
     [Fact]
     public void Whitespace_and_comments_are_skipped()
     {
-        var tokens = LexClean("""
-            // a line comment
-            /* a block
-               comment */
-            fire
-            """);
+        List<Token> tokens = LexClean(@"// a line comment
+/* a block
+   comment */
+fire");
 
         Assert.Equal(TokenKind.Fire, tokens[0].Kind);
         Assert.Equal(TokenKind.EndOfFile, tokens[1].Kind);
@@ -61,9 +65,13 @@ public class LexerTests
     [Fact]
     public void Identifiers_may_contain_underscores_and_digits()
     {
-        var tokens = LexClean("angle_to bullet2 _private");
+        List<Token> tokens = LexClean("angle_to bullet2 _private");
 
-        Assert.All(tokens.Take(3), t => Assert.Equal(TokenKind.Identifier, t.Kind));
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(TokenKind.Identifier, tokens[i].Kind);
+        }
+
         Assert.Equal("angle_to", tokens[0].Text);
         Assert.Equal("_private", tokens[2].Text);
     }
@@ -72,7 +80,7 @@ public class LexerTests
     public void Keyword_prefix_is_still_an_identifier()
     {
         // "firearm" must not lex as "fire" + "arm".
-        var tokens = LexClean("firearm");
+        List<Token> tokens = LexClean("firearm");
 
         Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.Equal("firearm", tokens[0].Text);
@@ -81,7 +89,7 @@ public class LexerTests
     [Fact]
     public void Plain_numbers_lex_as_numbers()
     {
-        var tokens = LexClean("120 0.05");
+        List<Token> tokens = LexClean("120 0.05");
 
         Assert.Equal(TokenKind.Number, tokens[0].Kind);
         Assert.Equal(120.0, tokens[0].AsNumber);
@@ -91,7 +99,7 @@ public class LexerTests
     [Fact]
     public void Degrees_lex_as_an_angle()
     {
-        var token = LexClean("13deg")[0];
+        Token token = LexClean("13deg")[0];
 
         Assert.Equal(TokenKind.Angle, token.Kind);
         Assert.Equal(13.0, token.AsNumber);
@@ -101,7 +109,7 @@ public class LexerTests
     public void Radians_are_normalised_to_degrees()
     {
         // Everything downstream can assume an angle is in degrees.
-        var token = LexClean("3.14159265rad")[0];
+        Token token = LexClean("3.14159265rad")[0];
 
         Assert.Equal(TokenKind.Angle, token.Kind);
         Assert.Equal(180.0, token.AsNumber, 4);
@@ -110,7 +118,7 @@ public class LexerTests
     [Fact]
     public void Seconds_lex_as_a_duration()
     {
-        var token = LexClean("0.05s")[0];
+        Token token = LexClean("0.05s")[0];
 
         Assert.Equal(TokenKind.Duration, token.Kind);
         Assert.Equal(0.05, token.AsNumber, 6);
@@ -119,7 +127,7 @@ public class LexerTests
     [Fact]
     public void Milliseconds_are_normalised_to_seconds()
     {
-        var token = LexClean("250ms")[0];
+        Token token = LexClean("250ms")[0];
 
         Assert.Equal(TokenKind.Duration, token.Kind);
         Assert.Equal(0.25, token.AsNumber, 6);
@@ -129,7 +137,7 @@ public class LexerTests
     public void Member_access_on_a_number_is_not_swallowed_by_the_decimal_rule()
     {
         // `player.x` must lex as three tokens, not as a malformed number.
-        var tokens = LexClean("player.x");
+        List<Token> tokens = LexClean("player.x");
 
         Assert.Equal(TokenKind.Player, tokens[0].Kind);
         Assert.Equal(TokenKind.Dot, tokens[1].Kind);
@@ -139,7 +147,7 @@ public class LexerTests
     [Fact]
     public void Six_digit_colour_literal()
     {
-        var token = LexClean("#ff4488")[0];
+        Token token = LexClean("#ff4488")[0];
 
         Assert.Equal(TokenKind.Color, token.Kind);
         Assert.Equal(new ColorValue(0xff, 0x44, 0x88), token.AsColor);
@@ -148,7 +156,7 @@ public class LexerTests
     [Fact]
     public void Three_digit_colour_literal_expands()
     {
-        var token = LexClean("#f48")[0];
+        Token token = LexClean("#f48")[0];
 
         Assert.Equal(new ColorValue(0xff, 0x44, 0x88), token.AsColor);
     }
@@ -156,7 +164,7 @@ public class LexerTests
     [Fact]
     public void Eight_digit_colour_literal_carries_alpha()
     {
-        var token = LexClean("#ff4488cc")[0];
+        Token token = LexClean("#ff4488cc")[0];
 
         Assert.Equal(new ColorValue(0xff, 0x44, 0x88, 0xcc), token.AsColor);
     }
@@ -164,23 +172,35 @@ public class LexerTests
     [Fact]
     public void Two_character_operators_win_over_one_character_operators()
     {
-        var tokens = LexClean("+= -= *= /= == != <= >= && ||");
+        List<Token> tokens = LexClean("+= -= *= /= == != <= >= && ||");
 
-        Assert.Equal(
-        [
-            TokenKind.PlusEquals, TokenKind.MinusEquals, TokenKind.StarEquals,
-            TokenKind.SlashEquals, TokenKind.EqualsEquals, TokenKind.BangEquals,
-            TokenKind.LessEquals, TokenKind.GreaterEquals, TokenKind.AmpAmp,
-            TokenKind.PipePipe, TokenKind.EndOfFile
-        ], tokens.Select(t => t.Kind));
+        List<TokenKind> expected = new List<TokenKind>();
+        expected.Add(TokenKind.PlusEquals);
+        expected.Add(TokenKind.MinusEquals);
+        expected.Add(TokenKind.StarEquals);
+        expected.Add(TokenKind.SlashEquals);
+        expected.Add(TokenKind.EqualsEquals);
+        expected.Add(TokenKind.BangEquals);
+        expected.Add(TokenKind.LessEquals);
+        expected.Add(TokenKind.GreaterEquals);
+        expected.Add(TokenKind.AmpAmp);
+        expected.Add(TokenKind.PipePipe);
+        expected.Add(TokenKind.EndOfFile);
+
+        List<TokenKind> actual = new List<TokenKind>();
+
+        foreach (Token token in tokens)
+        {
+            actual.Add(token.Kind);
+        }
+
+        Assert.Equal(expected, actual);
     }
 
     [Fact]
     public void Strings_resolve_escapes()
     {
-        var token = LexClean("""
-            "a\tb\nc"
-            """)[0];
+        Token token = LexClean(@"""a\tb\nc""")[0];
 
         Assert.Equal(TokenKind.String, token.Kind);
         Assert.Equal("a\tb\nc", token.AsString);
@@ -190,31 +210,32 @@ public class LexerTests
     public void Every_token_carries_an_accurate_span()
     {
         const string text = "fire bullet";
-        var tokens = LexClean(text);
+        List<Token> tokens = LexClean(text);
 
         Assert.Equal(new TextSpan(0, 4), tokens[0].Span);
         Assert.Equal(new TextSpan(5, 6), tokens[1].Span);
 
         // The span must slice the original text back out exactly.
-        Assert.Equal("fire", text[tokens[0].Span.Start..tokens[0].Span.End]);
-        Assert.Equal("bullet", text[tokens[1].Span.Start..tokens[1].Span.End]);
+        Assert.Equal("fire", text.Substring(tokens[0].Span.Start, tokens[0].Span.Length));
+        Assert.Equal("bullet", text.Substring(tokens[1].Span.Start, tokens[1].Span.Length));
     }
 
     [Fact]
     public void End_of_file_span_sits_at_the_end_of_the_text()
     {
         const string text = "fire";
-        var tokens = LexClean(text);
+        List<Token> tokens = LexClean(text);
 
-        Assert.Equal(new TextSpan(text.Length, 0), tokens[^1].Span);
+        Assert.Equal(new TextSpan(text.Length, 0), tokens[tokens.Count - 1].Span);
     }
 
     [Fact]
     public void Unknown_unit_suffix_is_reported_and_recovered()
     {
-        var (tokens, diagnostics) = Lex("13parsecs");
+        DiagnosticBag diagnostics;
+        List<Token> tokens = Lex("13parsecs", out diagnostics);
 
-        var diagnostic = Assert.Single(diagnostics.Sorted());
+        Diagnostic diagnostic = Assert.Single(diagnostics.Sorted());
         Assert.Equal("E0003", diagnostic.Code);
         Assert.Contains("parsecs", diagnostic.Message);
         Assert.NotNull(diagnostic.Help);
@@ -231,7 +252,8 @@ public class LexerTests
     [Fact]
     public void Unterminated_string_is_reported()
     {
-        var (_, diagnostics) = Lex("\"never closed");
+        DiagnosticBag diagnostics;
+        Lex("\"never closed", out diagnostics);
 
         Assert.Equal("E0002", Assert.Single(diagnostics.Sorted()).Code);
     }
@@ -239,9 +261,10 @@ public class LexerTests
     [Fact]
     public void Malformed_colour_is_reported()
     {
-        var (_, diagnostics) = Lex("#ff44");
+        DiagnosticBag diagnostics;
+        Lex("#ff44", out diagnostics);
 
-        var diagnostic = Assert.Single(diagnostics.Sorted());
+        Diagnostic diagnostic = Assert.Single(diagnostics.Sorted());
         Assert.Equal("E0004", diagnostic.Code);
         Assert.Contains("found 4", diagnostic.Label);
     }
@@ -249,7 +272,8 @@ public class LexerTests
     [Fact]
     public void Unterminated_block_comment_is_reported()
     {
-        var (_, diagnostics) = Lex("/* open forever");
+        DiagnosticBag diagnostics;
+        Lex("/* open forever", out diagnostics);
 
         Assert.Equal("E0005", Assert.Single(diagnostics.Sorted()).Code);
     }
@@ -257,9 +281,10 @@ public class LexerTests
     [Fact]
     public void Unexpected_character_suggests_the_doubled_operator()
     {
-        var (_, diagnostics) = Lex("a & b");
+        DiagnosticBag diagnostics;
+        Lex("a & b", out diagnostics);
 
-        var diagnostic = Assert.Single(diagnostics.Sorted());
+        Diagnostic diagnostic = Assert.Single(diagnostics.Sorted());
         Assert.Equal("E0001", diagnostic.Code);
         Assert.Contains("&&", diagnostic.Help);
     }
@@ -267,7 +292,8 @@ public class LexerTests
     [Fact]
     public void Lexing_continues_after_an_error_so_all_problems_surface_at_once()
     {
-        var (_, diagnostics) = Lex("13parsecs & #gg");
+        DiagnosticBag diagnostics;
+        Lex("13parsecs & #gg", out diagnostics);
 
         // Three mistakes, three diagnostics, one run.
         Assert.Equal(3, diagnostics.Count);
@@ -279,23 +305,33 @@ public class LexerTests
     [InlineData("03_boss.curtain")]
     public void Example_programs_lex_without_diagnostics(string fileName)
     {
-        var path = Path.Combine(RepoRoot(), "examples", fileName);
+        string path = Path.Combine(RepoRoot(), "examples", fileName);
         Assert.True(File.Exists(path), $"missing example: {path}");
 
-        var (tokens, diagnostics) = Lex(File.ReadAllText(path));
+        DiagnosticBag diagnostics;
+        List<Token> tokens = Lex(File.ReadAllText(path), out diagnostics);
 
         Assert.Empty(diagnostics.Sorted());
         Assert.True(tokens.Count > 10, "example should produce a real token stream");
-        Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
+        Assert.Equal(TokenKind.EndOfFile, tokens[tokens.Count - 1].Kind);
     }
 
+    // Walks up from the test binary until it finds the folder with the
+    // examples in it, so the tests do not depend on where they are run from.
     private static string RepoRoot()
     {
-        var dir = AppContext.BaseDirectory;
+        string? dir = AppContext.BaseDirectory;
 
-        while (dir is not null && !Directory.Exists(Path.Combine(dir, "examples")))
+        while (dir != null && !Directory.Exists(Path.Combine(dir, "examples")))
+        {
             dir = Path.GetDirectoryName(dir);
+        }
 
-        return dir ?? throw new DirectoryNotFoundException("could not locate repo root");
+        if (dir == null)
+        {
+            throw new DirectoryNotFoundException("could not locate repo root");
+        }
+
+        return dir;
     }
 }

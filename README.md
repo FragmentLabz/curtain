@@ -75,10 +75,10 @@ the same bullets. Use `--backend tree` to switch.
 | Tree-walking backend | yes |
 | HTML player | yes |
 | Bytecode compiler + VM | yes |
-| MonoGame runtime | not yet |
+| MonoGame runtime | yes |
 | Hot reload | not yet |
 
-164 tests passing.
+165 tests passing.
 
 ## Try it
 
@@ -92,6 +92,17 @@ dotnet run --project src/Curtain.Cli -- check   examples/01_spiral.curtain
 dotnet run --project src/Curtain.Cli -- compile examples/01_spiral.curtain
 dotnet run --project src/Curtain.Cli -- run     examples/03_boss.curtain --seconds 45
 ```
+
+To watch it in a window instead, there is a MonoGame runtime that steps the VM
+one frame per draw:
+
+```bash
+dotnet run --project src/Curtain.Game -- examples/03_boss.curtain
+```
+
+Arrow keys (or WASD) move the player, so `angle_to(player)` aims at where you
+actually are; `R` restarts the pattern and `Escape` quits. Until you press a
+key the player sweeps side to side on its own.
 
 Add `--html boss.html` to `run` and you get a single HTML file you can open in
 a browser to watch the pattern play back, with the source next to it:
@@ -216,6 +227,7 @@ src/
   Curtain.Analysis/   scopes, symbols, types, the checks
   Curtain.Backend/    tree-walker, bytecode compiler, VM
   Curtain.Cli/        the `curtain` command
+  Curtain.Game/       the MonoGame window
 tests/
   Curtain.Tests/      xUnit tests
 examples/             example patterns, also used as tests

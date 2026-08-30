@@ -4,13 +4,20 @@ namespace Curtain.Analysis;
 // Looking a name up walks outwards until it finds it or runs out of parents.
 public class Scope
 {
-    private readonly Dictionary<string, VariableSymbol> _variables = new Dictionary<string, VariableSymbol>();
+    private Dictionary<string, VariableSymbol> _variables =
+        new Dictionary<string, VariableSymbol>();
 
-    public Scope? Parent { get; }
+    // Null for the outermost scope, which is where the walk stops.
+    private Scope? _parent;
+
+    public Scope? Parent
+    {
+        get { return _parent; }
+    }
 
     public Scope(Scope? parent)
     {
-        Parent = parent;
+        _parent = parent;
     }
 
     // Adds a variable, returning false if this scope already has that name.

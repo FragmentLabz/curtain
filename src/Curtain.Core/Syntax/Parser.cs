@@ -6,16 +6,17 @@ namespace Curtain.Core.Syntax;
 // A hand-written recursive-descent parser, with precedence climbing for
 // expressions. It never throws: on an unexpected token it reports a
 // diagnostic, emits an Error node, and skips ahead to the next statement.
-public sealed class Parser
+public class Parser
 {
-    private readonly List<Token> _tokens;
-    private readonly DiagnosticBag _diagnostics;
+    private List<Token> _tokens;
+    private DiagnosticBag _diagnostics;
     private int _position;
 
     public Parser(List<Token> tokens, DiagnosticBag diagnostics)
     {
         _tokens = tokens;
         _diagnostics = diagnostics;
+        _position = 0;
     }
 
     private Token Current
@@ -33,16 +34,31 @@ public sealed class Parser
         get { return Current.Kind == TokenKind.EndOfFile; }
     }
 
+    // Past the end we keep handing back the last token, which is end-of-file,
+    // so callers never have to check for running off the list.
     private Token Peek(int offset)
     {
-        var index = _position + offset;
-        return index < _tokens.Count ? _tokens[index] : _tokens[_tokens.Count - 1];
+        int index = _position + offset;
+
+        if (index < _tokens.Count)
+        {
+            return _tokens[index];
+        }
+
+        return _tokens[_tokens.Count - 1];
     }
 
     private Token Advance()
     {
-        if (AtEnd) return Current;
-        return _tokens[_position++];
+        if (AtEnd)
+        {
+            return Current;
+        }
+
+        Token token = _tokens[_position];
+        _position = _position + 1;
+
+        return token;
     }
 
     private bool Check(TokenKind kind)
@@ -52,56 +68,86 @@ public sealed class Parser
 
     private bool Match(TokenKind kind)
     {
-        if (!Check(kind)) return false;
-        _position++;
+        if (!Check(kind))
+        {
+            return false;
+        }
+
+        _position = _position + 1;
         return true;
     }
 
-    // Consumes the expected token, or reports and returns a synthetic one.
-    private Token Expect(TokenKind kind, string? context = null)
+    private Token Expect(TokenKind kind)
     {
-        if (Check(kind)) return Advance();
+        return Expect(kind, null);
+    }
 
-        var where = context is null ? string.Empty : $" {context}";
+    // Consumes the expected token, or reports and returns a synthetic one.
+    private Token Expect(TokenKind kind, string? context)
+    {
+        if (Check(kind))
+        {
+            return Advance();
+        }
 
-        _diagnostics.ReportError(
-            "E1001",
-            $"expected {kind.Display()}{where}, found {Current.Kind.Display()}",
-            Current.Span,
-            $"expected {kind.Display()} here");
+        ReportExpected(kind, context);
 
         return new Token(kind, new TextSpan(Current.Span.Start, 0), string.Empty);
     }
 
+    private bool Accept(TokenKind kind)
+    {
+        return Accept(kind, null);
+    }
+
     // Like Expect, but says whether the token was really there, so the caller
     // can skip the sub-parse the missing keyword introduced.
-    private bool Accept(TokenKind kind, string? context = null)
+    private bool Accept(TokenKind kind, string? context)
     {
-        if (Match(kind)) return true;
+        if (Match(kind))
+        {
+            return true;
+        }
 
-        var where = context is null ? string.Empty : $" {context}";
+        ReportExpected(kind, context);
+        return false;
+    }
+
+    private void ReportExpected(TokenKind kind, string? context)
+    {
+        string where;
+
+        if (context == null)
+        {
+            where = string.Empty;
+        }
+        else
+        {
+            where = " " + context;
+        }
 
         _diagnostics.ReportError(
             "E1001",
             $"expected {kind.Display()}{where}, found {Current.Kind.Display()}",
             Current.Span,
             $"expected {kind.Display()} here");
-
-        return false;
     }
 
     public CompilationUnit ParseCompilationUnit()
     {
-        var declarations = new List<Decl>();
-        var start = Current.Span.Start;
+        List<Decl> declarations = new List<Decl>();
+        int start = Current.Span.Start;
 
         while (!AtEnd)
         {
-            var before = _position;
+            int before = _position;
             declarations.Add(ParseDeclaration());
 
             // Guard against an infinite loop if a sub-parser consumes nothing.
-            if (_position == before) Advance();
+            if (_position == before)
+            {
+                Advance();
+            }
         }
 
         return new CompilationUnit(declarations, TextSpan.FromBounds(start, Current.Span.End));
@@ -109,8 +155,15 @@ public sealed class Parser
 
     private Decl ParseDeclaration()
     {
-        if (Check(TokenKind.Pattern)) return ParsePatternDecl();
-        if (Check(TokenKind.Bullet)) return ParseBulletDecl();
+        if (Check(TokenKind.Pattern))
+        {
+            return ParsePatternDecl();
+        }
+
+        if (Check(TokenKind.Bullet))
+        {
+            return ParseBulletDecl();
+        }
 
         _diagnostics.ReportError(
             "E1002",
@@ -119,33 +172,35 @@ public sealed class Parser
             "only 'pattern' and 'bullet' can appear at the top level",
             "did you mean to put this inside a 'pattern' block?");
 
-        var span = Current.Span;
+        TextSpan span = Current.Span;
         SynchroniseToDeclaration();
+
         return new ErrorDecl(span);
     }
 
     private Decl ParsePatternDecl()
     {
-        var start = Advance().Span.Start;                    // 'pattern'
-        var name = Expect(TokenKind.Identifier, "after 'pattern'");
-        var body = ParseBlock();
+        int start = Advance().Span.Start;                    // 'pattern'
+        Token name = Expect(TokenKind.Identifier, "after 'pattern'");
+        Block body = ParseBlock();
 
-        return new PatternDecl(name.Text, body, name.Span, TextSpan.FromBounds(start, body.Span.End));
+        return new PatternDecl(name.Text, body, name.Span,
+            TextSpan.FromBounds(start, body.Span.End));
     }
 
     private Decl ParseBulletDecl()
     {
-        var start = Advance().Span.Start;                    // 'bullet'
-        var name = Expect(TokenKind.Identifier, "after 'bullet'");
+        int start = Advance().Span.Start;                    // 'bullet'
+        Token name = Expect(TokenKind.Identifier, "after 'bullet'");
 
         Expect(TokenKind.LBrace, "to open the bullet body");
 
-        var properties = new List<PropertyInit>();
+        List<PropertyInit> properties = new List<PropertyInit>();
         Block? onSpawn = null;
 
         while (!Check(TokenKind.RBrace) && !AtEnd)
         {
-            var before = _position;
+            int before = _position;
 
             if (Check(TokenKind.On))
             {
@@ -169,10 +224,13 @@ public sealed class Parser
                 SynchroniseToBlockMember();
             }
 
-            if (_position == before) Advance();
+            if (_position == before)
+            {
+                Advance();
+            }
         }
 
-        var end = Expect(TokenKind.RBrace, "to close the bullet body").Span.End;
+        int end = Expect(TokenKind.RBrace, "to close the bullet body").Span.End;
 
         return new BulletDecl(name.Text, properties, onSpawn, name.Span,
             TextSpan.FromBounds(start, end));
@@ -180,9 +238,9 @@ public sealed class Parser
 
     private PropertyInit ParsePropertyInit()
     {
-        var name = Expect(TokenKind.Identifier);
+        Token name = Expect(TokenKind.Identifier);
         Expect(TokenKind.Colon, $"after property '{name.Text}'");
-        var value = ParseExpression();
+        Expr value = ParseExpression();
 
         return new PropertyInit(name.Text, value, name.Span,
             TextSpan.Cover(name.Span, value.Span));
@@ -190,17 +248,21 @@ public sealed class Parser
 
     private Block ParseBlock()
     {
-        var open = Expect(TokenKind.LBrace);
-        var statements = new List<Stmt>();
+        Token open = Expect(TokenKind.LBrace);
+        List<Stmt> statements = new List<Stmt>();
 
         while (!Check(TokenKind.RBrace) && !AtEnd)
         {
-            var before = _position;
+            int before = _position;
             statements.Add(ParseStatement());
-            if (_position == before) Advance();
+
+            if (_position == before)
+            {
+                Advance();
+            }
         }
 
-        var close = Expect(TokenKind.RBrace, "to close this block");
+        Token close = Expect(TokenKind.RBrace, "to close this block");
 
         return new Block(statements, TextSpan.FromBounds(open.Span.Start, close.Span.End));
     }
@@ -224,28 +286,29 @@ public sealed class Parser
 
     private Stmt ParseVarDecl()
     {
-        var start = Advance().Span.Start;                    // 'var'
-        var name = Expect(TokenKind.Identifier, "after 'var'");
+        int start = Advance().Span.Start;                    // 'var'
+        Token name = Expect(TokenKind.Identifier, "after 'var'");
         Expect(TokenKind.Equals, $"after '{name.Text}'");
-        var init = ParseExpression();
+        Expr init = ParseExpression();
         Match(TokenKind.Semicolon);
 
-        return new VarDecl(name.Text, init, name.Span, TextSpan.FromBounds(start, init.Span.End));
+        return new VarDecl(name.Text, init, name.Span,
+            TextSpan.FromBounds(start, init.Span.End));
     }
 
     private Stmt ParseRepeat()
     {
-        var start = Advance().Span.Start;                    // 'repeat'
-        var count = ParseExpression();
-        var body = ParseBlock();
+        int start = Advance().Span.Start;                    // 'repeat'
+        Expr count = ParseExpression();
+        Block body = ParseBlock();
 
         return new RepeatStmt(count, body, TextSpan.FromBounds(start, body.Span.End));
     }
 
     private Stmt ParseWait()
     {
-        var start = Advance().Span.Start;                    // 'wait'
-        var duration = ParseExpression();
+        int start = Advance().Span.Start;                    // 'wait'
+        Expr duration = ParseExpression();
         Match(TokenKind.Semicolon);
 
         return new WaitStmt(duration, TextSpan.FromBounds(start, duration.Span.End));
@@ -253,7 +316,7 @@ public sealed class Parser
 
     private Stmt ParseFire()
     {
-        var start = Advance().Span.Start;                    // 'fire'
+        int start = Advance().Span.Start;                    // 'fire'
 
         // 'fire bullet { ... }' is the anonymous form; 'fire Homing { ... }'
         // refers to a declared bullet type.
@@ -277,8 +340,8 @@ public sealed class Parser
                 "write 'fire bullet { ... }', or name a type you declared with 'bullet Name { ... }'");
         }
 
-        var properties = new List<PropertyInit>();
-        var end = Current.Span.Start;
+        List<PropertyInit> properties = new List<PropertyInit>();
+        int end = Current.Span.Start;
 
         if (Check(TokenKind.LBrace))
         {
@@ -286,7 +349,7 @@ public sealed class Parser
 
             while (!Check(TokenKind.RBrace) && !AtEnd)
             {
-                var before = _position;
+                int before = _position;
 
                 if (Check(TokenKind.Identifier))
                 {
@@ -304,7 +367,10 @@ public sealed class Parser
                     SynchroniseToBlockMember();
                 }
 
-                if (_position == before) Advance();
+                if (_position == before)
+                {
+                    Advance();
+                }
             }
 
             end = Expect(TokenKind.RBrace, "to close the fire block").Span.End;
@@ -315,70 +381,115 @@ public sealed class Parser
 
     private Stmt ParseSpread()
     {
-        var start = Advance().Span.Start;                    // 'spread'
+        int start = Advance().Span.Start;                    // 'spread'
 
-        var count = ParseExpression();
+        Expr count = ParseExpression();
 
         // If the keyword is missing, skip its expression instead of reporting twice.
         Expr arc;
+
         if (Accept(TokenKind.Over, "after the spread count"))
+        {
             arc = ParseExpression();
+        }
         else
+        {
             arc = new ErrorExpr(Current.Span);
+        }
 
         Expr from;
-        if (Accept(TokenKind.From, "after the spread arc"))
-            from = ParseExpression();
-        else
-            from = new ErrorExpr(Current.Span);
 
-        var body = ParseBlock();
+        if (Accept(TokenKind.From, "after the spread arc"))
+        {
+            from = ParseExpression();
+        }
+        else
+        {
+            from = new ErrorExpr(Current.Span);
+        }
+
+        Block body = ParseBlock();
 
         return new SpreadStmt(count, arc, from, body, TextSpan.FromBounds(start, body.Span.End));
     }
 
     private Stmt ParseParallel()
     {
-        var start = Advance().Span.Start;                    // 'parallel'
-        var body = ParseBlock();
+        int start = Advance().Span.Start;                    // 'parallel'
+        Block body = ParseBlock();
 
         return new ParallelStmt(body, TextSpan.FromBounds(start, body.Span.End));
     }
 
     private Stmt ParseIf()
     {
-        var start = Advance().Span.Start;                    // 'if'
-        var condition = ParseExpression();
-        var thenBlock = ParseBlock();
+        int start = Advance().Span.Start;                    // 'if'
+        Expr condition = ParseExpression();
+        Block thenBlock = ParseBlock();
 
         Block? elseBlock = null;
-        if (Match(TokenKind.Else)) elseBlock = ParseBlock();
 
-        var end = (elseBlock ?? thenBlock).Span.End;
+        if (Match(TokenKind.Else))
+        {
+            elseBlock = ParseBlock();
+        }
+
+        // The statement ends wherever the last block ended.
+        int end;
+
+        if (elseBlock != null)
+        {
+            end = elseBlock.Span.End;
+        }
+        else
+        {
+            end = thenBlock.Span.End;
+        }
+
         return new IfStmt(condition, thenBlock, elseBlock, TextSpan.FromBounds(start, end));
     }
 
     private Stmt ParseDespawn()
     {
-        var token = Advance();
+        Token token = Advance();
         Match(TokenKind.Semicolon);
+
         return new DespawnStmt(token.Span);
     }
 
     private Stmt ParseTurn()
     {
-        var start = Advance().Span.Start;                    // 'turn'
+        int start = Advance().Span.Start;                    // 'turn'
 
         Expr target;
+
         if (Accept(TokenKind.Toward, "after 'turn'"))
+        {
             target = ParseExpression();
+        }
         else
+        {
             target = new ErrorExpr(Current.Span);
+        }
 
         Expr? duration = null;
-        if (Match(TokenKind.Over)) duration = ParseExpression();
 
-        var end = (duration ?? target).Span.End;
+        if (Match(TokenKind.Over))
+        {
+            duration = ParseExpression();
+        }
+
+        int end;
+
+        if (duration != null)
+        {
+            end = duration.Span.End;
+        }
+        else
+        {
+            end = target.Span.End;
+        }
+
         return new TurnStmt(target, duration, TextSpan.FromBounds(start, end));
     }
 
@@ -394,14 +505,16 @@ public sealed class Parser
                 Current.Span,
                 "this cannot begin a statement");
 
-            var badSpan = Current.Span;
+            TextSpan badSpan = Current.Span;
             SynchroniseToStatement();
+
             return new ErrorStmt(badSpan);
         }
 
-        var target = ParseExpression();
+        Expr target = ParseExpression();
 
-        AssignOp? op;
+        AssignOp op = AssignOp.Assign;
+        bool isAssignment = true;
 
         switch (Current.Kind)
         {
@@ -410,16 +523,16 @@ public sealed class Parser
             case TokenKind.MinusEquals: op = AssignOp.Subtract; break;
             case TokenKind.StarEquals: op = AssignOp.Multiply; break;
             case TokenKind.SlashEquals: op = AssignOp.Divide; break;
-            default: op = null; break;
+            default: isAssignment = false; break;
         }
 
-        if (op.HasValue)
+        if (isAssignment)
         {
             Advance();
-            var value = ParseExpression();
+            Expr value = ParseExpression();
             Match(TokenKind.Semicolon);
 
-            var assignable = target is IdentifierExpr || target is MemberExpr;
+            bool assignable = target is IdentifierExpr || target is MemberExpr;
 
             if (!assignable)
             {
@@ -431,13 +544,16 @@ public sealed class Parser
                     "assignment targets look like 'speed' or 'player.x'");
             }
 
-            return new AssignStmt(target, op.Value, value,
-                TextSpan.Cover(target.Span, value.Span));
+            return new AssignStmt(target, op, value, TextSpan.Cover(target.Span, value.Span));
         }
 
         Match(TokenKind.Semicolon);
 
-        if (target is CallExpr call) return new CallStmt(call, call.Span);
+        if (target is CallExpr)
+        {
+            CallExpr call = (CallExpr)target;
+            return new CallStmt(call, call.Span);
+        }
 
         _diagnostics.ReportError(
             "E1007",
@@ -519,23 +635,34 @@ public sealed class Parser
             case TokenKind.AmpAmp: return BinaryOp.And;
             case TokenKind.PipePipe: return BinaryOp.Or;
             default:
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "not an infix operator");
+                throw new ArgumentOutOfRangeException("kind", kind, "not an infix operator");
         }
     }
 
-    public Expr ParseExpression(int minPrecedence = 1)
+    public Expr ParseExpression()
     {
-        var left = ParseUnary();
+        return ParseExpression(1);
+    }
+
+    // Precedence climbing: keep taking operators that bind at least as tightly
+    // as the caller allows, and recurse for the right-hand side.
+    public Expr ParseExpression(int minPrecedence)
+    {
+        Expr left = ParseUnary();
 
         while (true)
         {
-            var precedence = InfixPrecedence(Current.Kind);
-            if (precedence < minPrecedence) break;
+            int precedence = InfixPrecedence(Current.Kind);
 
-            var op = ToBinaryOp(Advance().Kind);
+            if (precedence < minPrecedence)
+            {
+                break;
+            }
+
+            BinaryOp op = ToBinaryOp(Advance().Kind);
 
             // All operators are left-associative, so the right side binds tighter.
-            var right = ParseExpression(precedence + 1);
+            Expr right = ParseExpression(precedence + 1);
 
             left = new BinaryExpr(left, op, right, TextSpan.Cover(left.Span, right.Span));
         }
@@ -547,9 +674,20 @@ public sealed class Parser
     {
         if (Check(TokenKind.Minus) || Check(TokenKind.Bang))
         {
-            var token = Advance();
-            var op = token.Kind == TokenKind.Minus ? UnaryOp.Negate : UnaryOp.Not;
-            var operand = ParseUnary();
+            Token token = Advance();
+
+            UnaryOp op;
+
+            if (token.Kind == TokenKind.Minus)
+            {
+                op = UnaryOp.Negate;
+            }
+            else
+            {
+                op = UnaryOp.Not;
+            }
+
+            Expr operand = ParseUnary();
 
             return new UnaryExpr(op, operand, TextSpan.Cover(token.Span, operand.Span));
         }
@@ -560,28 +698,29 @@ public sealed class Parser
     // The tightest-binding forms: calls and member access.
     private Expr ParsePostfix()
     {
-        var expr = ParsePrimary();
+        Expr expr = ParsePrimary();
 
         while (true)
         {
             if (Match(TokenKind.LParen))
             {
-                var arguments = new List<Expr>();
+                List<Expr> arguments = new List<Expr>();
 
                 if (!Check(TokenKind.RParen))
                 {
                     do
                     {
                         arguments.Add(ParseExpression());
-                    } while (Match(TokenKind.Comma));
+                    }
+                    while (Match(TokenKind.Comma));
                 }
 
-                var close = Expect(TokenKind.RParen, "to close the argument list");
+                Token close = Expect(TokenKind.RParen, "to close the argument list");
                 expr = new CallExpr(expr, arguments, TextSpan.Cover(expr.Span, close.Span));
             }
             else if (Match(TokenKind.Dot))
             {
-                var name = Expect(TokenKind.Identifier, "after '.'");
+                Token name = Expect(TokenKind.Identifier, "after '.'");
                 expr = new MemberExpr(expr, name.Text, TextSpan.Cover(expr.Span, name.Span));
             }
             else
@@ -593,7 +732,7 @@ public sealed class Parser
 
     private Expr ParsePrimary()
     {
-        var token = Current;
+        Token token = Current;
 
         switch (token.Kind)
         {
@@ -638,12 +777,10 @@ public sealed class Parser
                 return new IdentifierExpr(token.Text, token.Span);
 
             case TokenKind.LParen:
-            {
                 Advance();
-                var inner = ParseExpression();
+                Expr inner = ParseExpression();
                 Expect(TokenKind.RParen, "to close the group");
                 return inner;
-            }
 
             default:
                 _diagnostics.ReportError(
@@ -680,9 +817,21 @@ public sealed class Parser
     {
         while (!AtEnd)
         {
-            if (StartsStatement(Current.Kind)) return;
-            if (Check(TokenKind.RBrace)) return;
-            if (Check(TokenKind.Pattern) || Check(TokenKind.Bullet)) return;
+            if (StartsStatement(Current.Kind))
+            {
+                return;
+            }
+
+            if (Check(TokenKind.RBrace))
+            {
+                return;
+            }
+
+            if (Check(TokenKind.Pattern) || Check(TokenKind.Bullet))
+            {
+                return;
+            }
+
             Advance();
         }
     }
@@ -691,7 +840,11 @@ public sealed class Parser
     {
         while (!AtEnd)
         {
-            if (Check(TokenKind.Identifier) || Check(TokenKind.RBrace) || Check(TokenKind.On)) return;
+            if (Check(TokenKind.Identifier) || Check(TokenKind.RBrace) || Check(TokenKind.On))
+            {
+                return;
+            }
+
             Advance();
         }
     }
@@ -700,7 +853,11 @@ public sealed class Parser
     {
         while (!AtEnd)
         {
-            if (Check(TokenKind.Pattern) || Check(TokenKind.Bullet)) return;
+            if (Check(TokenKind.Pattern) || Check(TokenKind.Bullet))
+            {
+                return;
+            }
+
             Advance();
         }
     }

@@ -5,9 +5,9 @@ namespace Curtain.Core.Diagnostics;
 
 // Collects diagnostics from every compiler phase, so one run reports
 // everything rather than stopping at the first problem.
-public sealed class DiagnosticBag : IEnumerable<Diagnostic>
+public class DiagnosticBag : IEnumerable<Diagnostic>
 {
-    private readonly List<Diagnostic> _diagnostics = new List<Diagnostic>();
+    private List<Diagnostic> _diagnostics = new List<Diagnostic>();
 
     public int Count
     {
@@ -18,9 +18,12 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     {
         get
         {
-            foreach (var d in _diagnostics)
+            foreach (Diagnostic d in _diagnostics)
             {
-                if (d.Severity == Severity.Error) return true;
+                if (d.Severity == Severity.Error)
+                {
+                    return true;
+                }
             }
 
             return false;
@@ -32,14 +35,34 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
         _diagnostics.Add(diagnostic);
     }
 
+    public void ReportError(string code, string message, TextSpan span)
+    {
+        ReportError(code, message, span, null, null);
+    }
+
+    public void ReportError(string code, string message, TextSpan span, string? label)
+    {
+        ReportError(code, message, span, label, null);
+    }
+
     public void ReportError(string code, string message, TextSpan span,
-        string? label = null, string? help = null)
+        string? label, string? help)
     {
         Report(Diagnostic.Error(code, message, span, label, help));
     }
 
+    public void ReportWarning(string code, string message, TextSpan span)
+    {
+        ReportWarning(code, message, span, null, null);
+    }
+
+    public void ReportWarning(string code, string message, TextSpan span, string? label)
+    {
+        ReportWarning(code, message, span, label, null);
+    }
+
     public void ReportWarning(string code, string message, TextSpan span,
-        string? label = null, string? help = null)
+        string? label, string? help)
     {
         Report(Diagnostic.Warning(code, message, span, label, help));
     }
@@ -48,17 +71,17 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     // sort keeps equal spans in the order they were reported.
     public IReadOnlyList<Diagnostic> Sorted()
     {
-        var sorted = new List<Diagnostic>(_diagnostics);
+        List<Diagnostic> sorted = new List<Diagnostic>(_diagnostics);
 
-        for (var i = 1; i < sorted.Count; i++)
+        for (int i = 1; i < sorted.Count; i++)
         {
-            var current = sorted[i];
-            var j = i - 1;
+            Diagnostic current = sorted[i];
+            int j = i - 1;
 
             while (j >= 0 && ComesAfter(sorted[j], current))
             {
                 sorted[j + 1] = sorted[j];
-                j--;
+                j = j - 1;
             }
 
             sorted[j + 1] = current;
@@ -69,7 +92,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
 
     private static bool ComesAfter(Diagnostic a, Diagnostic b)
     {
-        if (a.Span.Start != b.Span.Start) return a.Span.Start > b.Span.Start;
+        if (a.Span.Start != b.Span.Start)
+        {
+            return a.Span.Start > b.Span.Start;
+        }
+
         return a.Span.Length > b.Span.Length;
     }
 

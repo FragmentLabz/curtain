@@ -8,7 +8,7 @@ public static class Disassembler
 {
     public static string Print(BytecodeProgram program)
     {
-        var output = new StringBuilder();
+        StringBuilder output = new StringBuilder();
 
         output.AppendLine($"{program.Chunks.Count} chunks, "
             + $"{program.InstructionCount()} instructions, "
@@ -25,7 +25,7 @@ public static class Disassembler
 
     public static string PrintChunk(BytecodeProgram program, Chunk chunk, int index)
     {
-        var output = new StringBuilder();
+        StringBuilder output = new StringBuilder();
 
         output.AppendLine($"chunk {index}  {chunk.Name}   ({chunk.LocalCount} locals)");
 

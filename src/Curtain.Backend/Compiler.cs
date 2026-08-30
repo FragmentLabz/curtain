@@ -38,13 +38,17 @@ public class Compiler
 
         foreach (Decl declaration in unit.Declarations)
         {
-            if (declaration is PatternDecl pattern)
+            if (declaration is PatternDecl)
             {
+                PatternDecl pattern = (PatternDecl)declaration;
+
                 int index = _program.PatternChunks[pattern.Name];
                 CompileBody(_program.Chunks[index], pattern.Body);
             }
-            else if (declaration is BulletDecl bullet)
+            else if (declaration is BulletDecl)
             {
+                BulletDecl bullet = (BulletDecl)declaration;
+
                 if (bullet.OnSpawn != null)
                 {
                     int index = _onSpawnChunks[bullet.Name];
@@ -61,16 +65,20 @@ public class Compiler
     {
         foreach (Decl declaration in unit.Declarations)
         {
-            if (declaration is PatternDecl pattern)
+            if (declaration is PatternDecl)
             {
+                PatternDecl pattern = (PatternDecl)declaration;
+
                 if (!_program.PatternChunks.ContainsKey(pattern.Name))
                 {
                     int index = _program.AddChunk(new Chunk("pattern " + pattern.Name));
                     _program.PatternChunks.Add(pattern.Name, index);
                 }
             }
-            else if (declaration is BulletDecl bullet)
+            else if (declaration is BulletDecl)
             {
+                BulletDecl bullet = (BulletDecl)declaration;
+
                 if (bullet.OnSpawn != null && !_onSpawnChunks.ContainsKey(bullet.Name))
                 {
                     int index = _program.AddChunk(new Chunk(bullet.Name + " on spawn"));
@@ -118,8 +126,10 @@ public class Compiler
 
     private void CompileStatement(Stmt statement)
     {
-        if (statement is VarDecl variable)
+        if (statement is VarDecl)
         {
+            VarDecl variable = (VarDecl)statement;
+
             CompileExpr(variable.Initialiser);
 
             int slot = _slots.Next();
@@ -127,45 +137,63 @@ public class Compiler
 
             Emit(OpCode.StoreLocal, slot);
         }
-        else if (statement is AssignStmt assign)
+        else if (statement is AssignStmt)
         {
+            AssignStmt assign = (AssignStmt)statement;
+
             CompileAssign(assign);
         }
-        else if (statement is WaitStmt wait)
+        else if (statement is WaitStmt)
         {
+            WaitStmt wait = (WaitStmt)statement;
+
             CompileExpr(wait.Duration);
             Emit(OpCode.Wait);
         }
-        else if (statement is FireStmt fire)
+        else if (statement is FireStmt)
         {
+            FireStmt fire = (FireStmt)statement;
+
             CompileFire(fire);
         }
-        else if (statement is RepeatStmt repeat)
+        else if (statement is RepeatStmt)
         {
+            RepeatStmt repeat = (RepeatStmt)statement;
+
             CompileRepeat(repeat);
         }
-        else if (statement is SpreadStmt spread)
+        else if (statement is SpreadStmt)
         {
+            SpreadStmt spread = (SpreadStmt)statement;
+
             CompileSpread(spread);
         }
-        else if (statement is IfStmt conditional)
+        else if (statement is IfStmt)
         {
+            IfStmt conditional = (IfStmt)statement;
+
             CompileIf(conditional);
         }
-        else if (statement is ParallelStmt parallel)
+        else if (statement is ParallelStmt)
         {
+            ParallelStmt parallel = (ParallelStmt)statement;
+
             CompileParallel(parallel);
         }
-        else if (statement is TurnStmt turn)
+        else if (statement is TurnStmt)
         {
+            TurnStmt turn = (TurnStmt)statement;
+
             CompileTurn(turn);
         }
         else if (statement is DespawnStmt)
         {
             Emit(OpCode.Despawn);
         }
-        else if (statement is CallStmt call)
+        else if (statement is CallStmt)
         {
+            CallStmt call = (CallStmt)statement;
+
             CompilePatternCall(call);
         }
     }
@@ -418,23 +446,90 @@ public class Compiler
 
     private void CompileExpr(Expr expression)
     {
-        if (expression is NumberLiteral number) { EmitConst(Value.FromNumber(number.Value)); return; }
-        if (expression is AngleLiteral angle) { EmitConst(Value.FromAngle(angle.Degrees)); return; }
-        if (expression is DurationLiteral duration) { EmitConst(Value.FromDuration(duration.Seconds)); return; }
-        if (expression is ColorLiteral color) { EmitConst(Value.FromColor(color.Value)); return; }
-        if (expression is StringLiteral text) { EmitConst(Value.FromString(text.Value)); return; }
-        if (expression is BoolLiteral boolean) { EmitConst(Value.FromBool(boolean.Value)); return; }
+        if (expression is NumberLiteral)
+        {
+            NumberLiteral number = (NumberLiteral)expression;
+
+            EmitConst(Value.FromNumber(number.Value));
+            return;
+        }
+
+        if (expression is AngleLiteral)
+        {
+            AngleLiteral angle = (AngleLiteral)expression;
+
+            EmitConst(Value.FromAngle(angle.Degrees));
+            return;
+        }
+
+        if (expression is DurationLiteral)
+        {
+            DurationLiteral duration = (DurationLiteral)expression;
+
+            EmitConst(Value.FromDuration(duration.Seconds));
+            return;
+        }
+
+        if (expression is ColorLiteral)
+        {
+            ColorLiteral color = (ColorLiteral)expression;
+
+            EmitConst(Value.FromColor(color.Value));
+            return;
+        }
+
+        if (expression is StringLiteral)
+        {
+            StringLiteral text = (StringLiteral)expression;
+
+            EmitConst(Value.FromString(text.Value));
+            return;
+        }
+
+        if (expression is BoolLiteral)
+        {
+            BoolLiteral boolean = (BoolLiteral)expression;
+
+            EmitConst(Value.FromBool(boolean.Value));
+            return;
+        }
 
         // `player` has no value of its own, but is still pushed so
         // `angle_to(player)` has the argument count the builtin expects.
         if (expression is PlayerExpr) { EmitConst(Value.Nothing()); return; }
 
         if (expression is ItExpr) { CompileLoad("it"); return; }
-        if (expression is IdentifierExpr identifier) { CompileLoad(identifier.Name); return; }
+        if (expression is IdentifierExpr)
+        {
+            IdentifierExpr identifier = (IdentifierExpr)expression;
 
-        if (expression is UnaryExpr unary) { CompileUnary(unary); return; }
-        if (expression is BinaryExpr binary) { CompileBinary(binary); return; }
-        if (expression is CallExpr call) { CompileBuiltinCall(call); return; }
+            CompileLoad(identifier.Name);
+            return;
+        }
+
+        if (expression is UnaryExpr)
+        {
+            UnaryExpr unary = (UnaryExpr)expression;
+
+            CompileUnary(unary);
+            return;
+        }
+
+        if (expression is BinaryExpr)
+        {
+            BinaryExpr binary = (BinaryExpr)expression;
+
+            CompileBinary(binary);
+            return;
+        }
+
+        if (expression is CallExpr)
+        {
+            CallExpr call = (CallExpr)expression;
+
+            CompileBuiltinCall(call);
+            return;
+        }
 
         // Nothing else can reach here after a clean analysis.
         EmitConst(Value.FromNumber(0.0));

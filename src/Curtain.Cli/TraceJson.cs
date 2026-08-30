@@ -10,7 +10,7 @@ public static class TraceJson
 {
     public static string Build(string patternName, string sourceCode, World world, RunResult result)
     {
-        var json = new StringBuilder();
+        StringBuilder json = new StringBuilder();
 
         json.Append("{\"pattern\":").Append(Text(patternName));
         json.Append(",\"source\":").Append(Text(sourceCode));
@@ -29,22 +29,28 @@ public static class TraceJson
 
         json.Append(",\"bullets\":[");
 
-        for (var i = 0; i < result.Tracks.Count; i++)
+        for (int i = 0; i < result.Tracks.Count; i++)
         {
-            if (i > 0) json.Append(',');
+            if (i > 0)
+            {
+                json.Append(',');
+            }
 
-            var track = result.Tracks[i];
+            BulletTrack track = result.Tracks[i];
 
             json.Append("{\"c\":").Append(Text(track.Color));
             json.Append(",\"r\":").Append(Number(track.Radius));
             json.Append(",\"d\":").Append(Number(track.DeathTime));
             json.Append(",\"s\":[");
 
-            for (var j = 0; j < track.Segments.Count; j++)
+            for (int j = 0; j < track.Segments.Count; j++)
             {
-                if (j > 0) json.Append(',');
+                if (j > 0)
+                {
+                    json.Append(',');
+                }
 
-                var segment = track.Segments[j];
+                Segment segment = track.Segments[j];
 
                 json.Append('[').Append(Number(segment.Time));
                 json.Append(',').Append(Number(segment.X));
@@ -70,9 +76,9 @@ public static class TraceJson
 
     private static string Text(string value)
     {
-        var escaped = new StringBuilder("\"");
+        StringBuilder escaped = new StringBuilder("\"");
 
-        foreach (var c in value)
+        foreach (char c in value)
         {
             switch (c)
             {

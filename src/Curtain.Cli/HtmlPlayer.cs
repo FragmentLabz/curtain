@@ -8,11 +8,10 @@ public static class HtmlPlayer
         return Template.Replace("/*__TRACE__*/null", traceJson);
     }
 
-    private const string Template = """
-<!doctype html>
-<html lang="en">
+    private const string Template = @"<!doctype html>
+<html lang=""en"">
 <head>
-<meta charset="utf-8">
+<meta charset=""utf-8"">
 <title>Curtain — pattern player</title>
 <style>
   :root {
@@ -65,23 +64,23 @@ public static class HtmlPlayer
 <body>
 
 <header>
-  <h1>curtain <span class="pattern" id="patternName"></span></h1>
-  <div class="stats" id="stats"></div>
+  <h1>curtain <span class=""pattern"" id=""patternName""></span></h1>
+  <div class=""stats"" id=""stats""></div>
 </header>
 
 <main>
-  <div class="code"><pre id="source"></pre></div>
-  <div class="stage">
-    <div class="canvas-wrap"><canvas id="stage"></canvas></div>
-    <div class="controls">
-      <button id="playPause">pause</button>
-      <input type="range" id="scrub" min="0" max="1000" value="0">
-      <span class="time" id="clock"></span>
-      <select id="rate">
-        <option value="0.25">0.25x</option>
-        <option value="0.5">0.5x</option>
-        <option value="1" selected>1x</option>
-        <option value="2">2x</option>
+  <div class=""code""><pre id=""source""></pre></div>
+  <div class=""stage"">
+    <div class=""canvas-wrap""><canvas id=""stage""></canvas></div>
+    <div class=""controls"">
+      <button id=""playPause"">pause</button>
+      <input type=""range"" id=""scrub"" min=""0"" max=""1000"" value=""0"">
+      <span class=""time"" id=""clock""></span>
+      <select id=""rate"">
+        <option value=""0.25"">0.25x</option>
+        <option value=""0.5"">0.5x</option>
+        <option value=""1"" selected>1x</option>
+        <option value=""2"">2x</option>
       </select>
     </div>
   </div>
@@ -225,6 +224,5 @@ draw(0);
 requestAnimationFrame(tick);
 </script>
 </body>
-</html>
-""";
+</html>";
 }

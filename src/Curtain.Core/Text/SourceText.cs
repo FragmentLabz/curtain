@@ -2,16 +2,26 @@ namespace Curtain.Core.Text;
 
 // A source file plus a precomputed list of line start offsets, so a character
 // offset can be turned into a line/column pair without rescanning the file.
-public sealed class SourceText
+public class SourceText
 {
-    private readonly int[] _lineStarts;
+    private int[] _lineStarts;
 
-    public string FileName { get; }
-    public string Text { get; }
+    private string _fileName;
+    private string _text;
+
+    public string FileName
+    {
+        get { return _fileName; }
+    }
+
+    public string Text
+    {
+        get { return _text; }
+    }
 
     public int Length
     {
-        get { return Text.Length; }
+        get { return _text.Length; }
     }
 
     public int LineCount
@@ -19,26 +29,39 @@ public sealed class SourceText
         get { return _lineStarts.Length; }
     }
 
-    public SourceText(string text, string fileName = "<input>")
+    public SourceText(string text)
+        : this(text, "<input>")
     {
-        Text = text ?? throw new ArgumentNullException(nameof(text));
-        FileName = fileName;
+    }
+
+    public SourceText(string text, string fileName)
+    {
+        if (text == null)
+        {
+            throw new ArgumentNullException("text");
+        }
+
+        _text = text;
+        _fileName = fileName;
         _lineStarts = ComputeLineStarts(text);
     }
 
     public char this[int index]
     {
-        get { return Text[index]; }
+        get { return _text[index]; }
     }
 
     private static int[] ComputeLineStarts(string text)
     {
-        var starts = new List<int> { 0 };
+        List<int> starts = new List<int>();
+        starts.Add(0);
 
-        for (var i = 0; i < text.Length; i++)
+        for (int i = 0; i < text.Length; i++)
         {
-            if (text[i] != '\n') continue;
-            starts.Add(i + 1);
+            if (text[i] == '\n')
+            {
+                starts.Add(i + 1);
+            }
         }
 
         return starts.ToArray();
@@ -47,12 +70,33 @@ public sealed class SourceText
     // Zero-based line index containing the position.
     public int GetLineIndex(int position)
     {
-        if (position < 0) return 0;
-        if (position >= Length) return _lineStarts.Length - 1;
+        if (position < 0)
+        {
+            return 0;
+        }
 
-        // Binary search: find the last line start that is <= position.
-        var index = Array.BinarySearch(_lineStarts, position);
-        return index >= 0 ? index : ~index - 1;
+        if (position >= Length)
+        {
+            return _lineStarts.Length - 1;
+        }
+
+        // Walk the line starts until the next one is past the position. The
+        // last one that is not past it is the line we are on.
+        int line = 0;
+
+        for (int i = 0; i < _lineStarts.Length; i++)
+        {
+            if (_lineStarts[i] <= position)
+            {
+                line = i;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return line;
     }
 
     // One-based line number.
@@ -70,22 +114,58 @@ public sealed class SourceText
     // The text of a line, without its trailing newline.
     public string GetLineText(int lineIndex)
     {
-        if (lineIndex < 0 || lineIndex >= _lineStarts.Length) return string.Empty;
+        if (lineIndex < 0 || lineIndex >= _lineStarts.Length)
+        {
+            return string.Empty;
+        }
 
-        var start = _lineStarts[lineIndex];
-        var end = lineIndex + 1 < _lineStarts.Length ? _lineStarts[lineIndex + 1] : Length;
+        int start = _lineStarts[lineIndex];
+        int end;
+
+        if (lineIndex + 1 < _lineStarts.Length)
+        {
+            end = _lineStarts[lineIndex + 1];
+        }
+        else
+        {
+            end = Length;
+        }
 
         // Trim the line break characters.
-        while (end > start && (Text[end - 1] == '\n' || Text[end - 1] == '\r')) end--;
+        while (end > start && (_text[end - 1] == '\n' || _text[end - 1] == '\r'))
+        {
+            end = end - 1;
+        }
 
-        return Text.Substring(start, end - start);
+        return _text.Substring(start, end - start);
     }
 
     public string GetText(TextSpan span)
     {
-        var start = Math.Clamp(span.Start, 0, Length);
-        var end = Math.Clamp(span.End, 0, Length);
-        return Text.Substring(start, end - start);
+        int start = span.Start;
+        int end = span.End;
+
+        if (start < 0)
+        {
+            start = 0;
+        }
+
+        if (start > Length)
+        {
+            start = Length;
+        }
+
+        if (end < 0)
+        {
+            end = 0;
+        }
+
+        if (end > Length)
+        {
+            end = Length;
+        }
+
+        return _text.Substring(start, end - start);
     }
 
     public static SourceText FromFile(string path)
