@@ -169,6 +169,15 @@ Durations behave identically. Comparisons need both sides to be the same type, s
 Property types: `speed` `radius` `damage` are `Number`, `angle` is `Angle`,
 `lifetime` is `Duration`, `color` is `Color`.
 
+## Spreads
+
+`spread 7 over 60deg from 90deg { ... }` fires 7 bullets centred on `90deg`, with the
+first and last on the edges of the arc, so they are 10 degrees apart.
+
+`over 360deg` makes an even ring instead: `spread 8 over 360deg` puts 8 bullets 45
+degrees apart, with no two sharing a direction. With an odd count one bullet goes
+exactly along `from`. With an even count `from` falls midway between two bullets.
+
 ## Built-in functions
 
 | Call | Returns |

@@ -58,11 +58,22 @@ public static class BulletRuntime
     // Where `spread` puts bullet `index` of `count`, across `arc` degrees
     // centred on `from`. The arc is divided into count-1 gaps, not count:
     // seven bullets across 60 degrees are 10 degrees apart, not 8.57.
+    //
+    // A full circle is different, because its two ends are the same direction.
+    // There it is divided into count gaps, or the first and last bullets would
+    // land on top of each other.
     public static double SpreadAngle(double count, double arc, double from, double index)
     {
         if (count <= 1.0)
         {
             return World.Normalise(from);
+        }
+
+        if (Math.Abs(Math.Abs(arc) - 360.0) < 0.000001)
+        {
+            double gap = arc / count;
+
+            return World.Normalise(from + gap * (index - (count - 1.0) / 2.0));
         }
 
         double step = arc / (count - 1.0);

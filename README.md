@@ -78,7 +78,7 @@ the same bullets. Use `--backend tree` to switch.
 | MonoGame runtime | yes |
 | Hot reload | not yet |
 
-165 tests passing.
+168 tests passing.
 
 ## Try it
 
@@ -236,4 +236,4 @@ docs/                 cheat sheet
 
 ## Licence
 
-MIT.
+MIT. See [LICENSE](LICENSE).
