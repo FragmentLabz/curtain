@@ -1,3 +1,4 @@
+using System.Globalization;
 using Curtain.Analysis;
 using Curtain.Backend;
 using Curtain.Core.Diagnostics;
@@ -108,11 +109,23 @@ public static class Program
                     patternName = LastPatternName(program);
                 }
 
-                double seconds = ReadNumberOption(args, "--seconds", 3.0);
-
                 if (patternName == null)
                 {
                     Console.Error.WriteLine("error: this file declares no patterns to run");
+                    return 2;
+                }
+
+                if (!program.Patterns.ContainsKey(patternName))
+                {
+                    Console.Error.WriteLine($"error: no pattern named '{patternName}'");
+                    return 2;
+                }
+
+                double seconds;
+
+                if (!TryReadSeconds(args, out seconds))
+                {
+                    Console.Error.WriteLine("error: --seconds needs a number above zero, for example '--seconds 10'");
                     return 2;
                 }
 
@@ -123,8 +136,26 @@ public static class Program
                     backendName = "vm";
                 }
 
-                RunPattern(program, unit, patternName, seconds,
+                if (backendName != "vm" && backendName != "tree")
+                {
+                    Console.Error.WriteLine($"error: unknown backend '{backendName}', use 'vm' or 'tree'");
+                    return 2;
+                }
+
+                bool succeeded = RunPattern(program, unit, patternName, seconds,
                     ReadOption(args, "--html"), source.Text, backendName);
+
+                if (!succeeded)
+                {
+                    // Still show any warnings, but don't finish on "ok".
+                    if (diagnostics.Count > 0)
+                    {
+                        ReportDiagnostics(source, diagnostics, noColor);
+                    }
+
+                    return 1;
+                }
+
                 break;
             }
 
@@ -158,7 +189,8 @@ public static class Program
         return ReportDiagnostics(source, diagnostics, noColor);
     }
 
-    private static void RunPattern(
+    // Returns false if the pattern hit a runtime error or the HTML could not be written.
+    private static bool RunPattern(
         AnalysisResult program, CompilationUnit unit, string patternName, double seconds,
         string? htmlPath, string sourceCode, string backendName)
     {
@@ -229,13 +261,24 @@ public static class Program
         if (htmlPath != null)
         {
             string trace = TraceJson.Build(patternName, sourceCode, world, result);
-            File.WriteAllText(htmlPath, HtmlPlayer.Build(trace));
+
+            try
+            {
+                File.WriteAllText(htmlPath, HtmlPlayer.Build(trace));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Console.Error.WriteLine($"error: could not write '{htmlPath}': {e.Message}");
+                return false;
+            }
 
             long kb = new FileInfo(htmlPath).Length / 1024;
 
             Console.WriteLine();
             Console.WriteLine($"wrote {htmlPath} ({kb} KB) — open it in a browser");
         }
+
+        return result.Errors.Count == 0;
     }
 
     // With no --pattern, use the last one declared.
@@ -265,21 +308,22 @@ public static class Program
         return null;
     }
 
-    private static double ReadNumberOption(string[] args, string name, double fallback)
+    // Reads --seconds, or 3 if it was not given. False means it was given but
+    // is not a usable number.
+    private static bool TryReadSeconds(string[] args, out double seconds)
     {
-        string? text = ReadOption(args, name);
+        seconds = 3.0;
 
-        if (text != null)
+        if (Array.IndexOf(args, "--seconds") < 0)
         {
-            double value;
-
-            if (double.TryParse(text, out value))
-            {
-                return value;
-            }
+            return true;
         }
 
-        return fallback;
+        // InvariantCulture so '0.5' means the same thing on every machine.
+        return double.TryParse(ReadOption(args, "--seconds"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out seconds)
+            && double.IsFinite(seconds)
+            && seconds > 0.0;
     }
 
     private static int ReportDiagnostics(SourceText source, DiagnosticBag diagnostics, bool noColor)
