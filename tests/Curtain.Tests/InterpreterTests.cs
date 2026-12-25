@@ -126,6 +126,34 @@ public class InterpreterTests
         Assert.Equal(120.0, result.Spawns[6].Angle, Tolerance);
     }
 
+    [Theory]
+    [InlineData(2, 180.0)]
+    [InlineData(5, 72.0)]
+    [InlineData(8, 45.0)]
+    public void A_full_circle_spread_leaves_an_even_gap_all_the_way_round(int count, double gap)
+    {
+        string text = "pattern P { spread " + count
+            + " over 360deg from 0deg { fire bullet { angle: it } } }";
+
+        List<double> angles = new List<double>();
+
+        foreach (SpawnEvent spawn in Run(text, "P", 0.1).Spawns)
+        {
+            angles.Add(spawn.Angle);
+        }
+
+        angles.Sort();
+        Assert.Equal(count, angles.Count);
+
+        for (int i = 1; i < angles.Count; i++)
+        {
+            Assert.Equal(gap, angles[i] - angles[i - 1], 0.001);
+        }
+
+        // The gap that wraps past 0 has to match too.
+        Assert.Equal(gap, angles[0] + 360.0 - angles[count - 1], 0.001);
+    }
+
     [Fact]
     public void A_spread_of_one_fires_straight_down_the_middle()
     {

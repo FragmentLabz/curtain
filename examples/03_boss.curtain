@@ -4,10 +4,10 @@
 // This is the example that justifies the whole architecture. Every `fire`
 // starts an independent script. Every bullet declared with an `on spawn`
 // block runs its OWN script, concurrently, suspended and resumed across
-// frames. At peak this file has several thousand live fibers.
+// frames. At peak there are over 600 bullets on screen.
 //
-// A tree-walking interpreter cannot do this. A bytecode VM does it for
-// a few hundred bytes each.
+// Both backends can run it. In the VM a paused script is just an
+// instruction pointer, a locals array and a small stack.
 
 bullet Homing {
     speed: 150
